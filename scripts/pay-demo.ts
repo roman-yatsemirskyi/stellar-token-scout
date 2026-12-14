@@ -8,7 +8,7 @@ const asset = process.argv[2];
 const server = process.argv[3] ?? "http://localhost:8787";
 if (!asset) { console.error("Usage: npm run demo:pay -- CODE:ISSUER [serverUrl]"); process.exit(2); }
 const agent = Keypair.fromSecret(JSON.parse(readFileSync(".testnet-keys.json", "utf8")).agent.secret);
-const url = `${server}/api/v1/check?asset=${asset}`;
+const url = `${server}/api/v1/check?asset=${asset}&payer=${agent.publicKey()}`;
 
 const first = await fetch(url);
 if (first.status !== 402) throw new Error(`expected 402, got ${first.status}`);
@@ -25,7 +25,7 @@ tx.sign(agent);
 const sent = await hz.submitTransaction(tx);
 console.log(`Paid. Testnet tx: ${sent.hash}\nhttps://stellar.expert/explorer/testnet/tx/${sent.hash}`);
 
-const proof = Buffer.from(JSON.stringify({ txHash: sent.hash, expiresAt: req.expiresAt })).toString("base64");
+const proof = Buffer.from(JSON.stringify({ txHash: sent.hash, expiresAt: req.expiresAt, nonce: req.nonce })).toString("base64");
 const paid = await fetch(url, { headers: { "x-payment": proof } });
 const body = await paid.json();
 if (paid.status !== 200) throw new Error(`paid request failed: ${paid.status} ${JSON.stringify(body)}`);

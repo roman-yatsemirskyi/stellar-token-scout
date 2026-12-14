@@ -4,10 +4,18 @@ import type { Context, Finding } from "../types.js";
 const TEST_AMOUNT = 100; // units of the asset used for the exit simulation
 
 /** Adoption, liquidity, exit simulation and trading-pattern checks. */
-export async function checkMarket(ctx: Context): Promise<Finding[]> {
+interface AssetRecord { accounts?: { authorized?: number }; num_liquidity_pools?: number; num_claimable_balances?: number }
+interface Balance { asset_code?: string; asset_issuer?: string; balance: string }
+interface PathRecord { destination_amount: string }
+interface TradeRecord { ledger_close_time: string; base_account?: string; counter_account?: string }
+type Page<T> = { _embedded?: { records?: T[] } };
+
+export async function checkMarket(ctx: Context): Promise<{ findings: Finding[]; unverified?: string }> {
   const { asset, horizon, now } = ctx;
   const out: Finding[] = [];
-  const rec = (await horizon.get("/assets", { asset_code: asset.code, asset_issuer: asset.issuer, limit: 1 }))._embedded?.records?.[0];
+  const unverified: string[] = [];
+  const result = () => ({ findings: out, ...(unverified.length ? { unverified: unverified.join("; ") } : {}) });
+  const rec = (await horizon.get<Page<AssetRecord>>("/assets", { asset_code: asset.code, asset_issuer: asset.issuer, limit: 1 }))._embedded?.records?.[0];
 
   if (!rec) {
     out.push({
@@ -15,11 +23,11 @@ export async function checkMarket(ctx: Context): Promise<Finding[]> {
       title: "Nobody holds this asset",
       detail: "Horizon has no record of a trustline for this code + issuer pair.",
     });
-    return out;
+    return result();
   }
-  const holders: number = rec.accounts?.authorized ?? 0;
-  const pools: number = rec.num_liquidity_pools ?? 0;
-  const claimable: number = rec.num_claimable_balances ?? 0;
+  const holders = rec.accounts?.authorized ?? 0;
+  const pools = rec.num_liquidity_pools ?? 0;
+  const claimable = rec.num_claimable_balances ?? 0;
 
   if (holders < 10) {
     out.push({ id: "market.holders", severity: "high", points: 25, title: `Only ${holders} holder(s)`, detail: "A handful of accounts hold this asset, so a price is meaningless.", evidence: { holders } });
@@ -39,15 +47,15 @@ export async function checkMarket(ctx: Context): Promise<Finding[]> {
   // Holder concentration (only exact for small assets; Horizon cannot sort by balance).
   if (holders > 0 && holders <= 200) {
     try {
-      const accts = (await horizon.get("/accounts", { asset: `${asset.code}:${asset.issuer}`, limit: 200 }))._embedded?.records ?? [];
-      const bal = accts.map((a: any) => Number(a.balances.find((b: any) => b.asset_code === asset.code && b.asset_issuer === asset.issuer)?.balance ?? 0)).sort((a: number, b: number) => b - a);
+      const accts = (await horizon.get<Page<{ balances: Balance[] }>>("/accounts", { asset: `${asset.code}:${asset.issuer}`, limit: 200 }))._embedded?.records ?? [];
+      const bal = accts.map((a) => Number(a.balances.find((b) => b.asset_code === asset.code && b.asset_issuer === asset.issuer)?.balance ?? 0)).sort((a, b) => b - a);
       const total = bal.reduce((s: number, x: number) => s + x, 0);
       if (total > 0 && bal.length >= 2) {
         const top = bal[0] / total;
         if (top >= 0.9) out.push({ id: "market.concentration", severity: "high", points: 20, title: `One wallet holds ${(top * 100).toFixed(0)}% of supply`, detail: "A single holder can dump the whole float.", evidence: { topShare: top } });
         else if (top >= 0.6) out.push({ id: "market.concentration", severity: "medium", points: 10, title: `Top holder owns ${(top * 100).toFixed(0)}% of supply`, detail: "Highly concentrated supply.", evidence: { topShare: top } });
       }
-    } catch { /* optional */ }
+    } catch (e) { unverified.push(`holder concentration not checked (${errMsg(e)})`); }
   }
 
   // Order book depth vs XLM.
@@ -59,24 +67,28 @@ export async function checkMarket(ctx: Context): Promise<Finding[]> {
   } catch { /* handled below through path check */ }
 
   // Exit simulation: can you actually sell 100 units into XLM?
-  let exit: { ok: boolean; out?: number } = { ok: false };
+  // Three outcomes: a path exists, Horizon answered and there is none, or we could not find out
+  // (network error, 429, 5xx after retries). Only the second may count against the asset.
+  let exit: { state: "ok"; out: number } | { state: "none" } | { state: "unknown" } = { state: "unknown" };
   try {
-    const p = await horizon.get("/paths/strict-send", { ...assetParams("source", asset), source_amount: TEST_AMOUNT, destination_assets: "native" });
-    const best = (p._embedded?.records ?? []).map((r: any) => Number(r.destination_amount)).sort((a: number, b: number) => b - a)[0];
-    exit = best ? { ok: true, out: best } : { ok: false };
-  } catch { exit = { ok: false }; }
+    const p = await horizon.get<Page<PathRecord>>("/paths/strict-send", { ...assetParams("source", asset), source_amount: TEST_AMOUNT, destination_assets: "native" });
+    const best = (p._embedded?.records ?? []).map((r) => Number(r.destination_amount)).sort((a, b) => b - a)[0];
+    exit = best ? { state: "ok", out: best } : { state: "none" };
+  } catch (e) {
+    unverified.push(`exit simulation could not run (${errMsg(e)}); not counted as "no exit"`);
+  }
 
-  if (!exit.ok) {
+  if (exit.state === "none") {
     out.push({
       id: "market.no_exit", severity: "high", points: 30,
       title: `Cannot sell ${TEST_AMOUNT} ${asset.code} for XLM`,
       detail: "Horizon finds no payment path (order book or AMM) from this asset to XLM. Holders are likely unable to cash out.",
       evidence: { testAmount: TEST_AMOUNT, orderBookBids: bidDepth, liquidityPools: pools },
     });
-  } else {
+  } else if (exit.state === "ok") {
     out.push({
       id: "market.exit", severity: "positive", points: -8,
-      title: `Can sell ${TEST_AMOUNT} ${asset.code} for ~${exit.out!.toFixed(2)} XLM`,
+      title: `Can sell ${TEST_AMOUNT} ${asset.code} for ~${exit.out.toFixed(2)} XLM`,
       detail: "A real payment path to XLM exists through the order book and/or AMM pools.",
       evidence: { testAmount: TEST_AMOUNT, xlmOut: exit.out, liquidityPools: pools },
     });
@@ -84,18 +96,20 @@ export async function checkMarket(ctx: Context): Promise<Finding[]> {
 
   // Trading pattern: recent trade count vs distinct counterparties (wash-trading smell).
   try {
-    const tr = (await horizon.get("/trades", { ...assetParams("base", asset), ...assetParams("counter", "native"), order: "desc", limit: 200 }))._embedded?.records ?? [];
-    const recent = tr.filter((t: any) => now().getTime() - new Date(t.ledger_close_time).getTime() < 30 * 86_400_000);
+    const tr = (await horizon.get<Page<TradeRecord>>("/trades", { ...assetParams("base", asset), ...assetParams("counter", "native"), order: "desc", limit: 200 }))._embedded?.records ?? [];
+    const recent = tr.filter((t) => now().getTime() - new Date(t.ledger_close_time).getTime() < 30 * 86_400_000);
     if (recent.length >= 20) {
       const parties = new Set<string>();
       for (const t of recent) { if (t.base_account) parties.add(t.base_account); if (t.counter_account) parties.add(t.counter_account); }
       if (parties.size > 0 && parties.size <= 4) {
         out.push({ id: "market.wash", severity: "high", points: 20, title: `${recent.length} recent trades among only ${parties.size} accounts`, detail: "Almost all volume is between a few wallets: classic wash trading to fake activity.", evidence: { trades: recent.length, accounts: parties.size } });
       }
-    } else if (recent.length === 0 && exit.ok && holders < 1000) {
+    } else if (recent.length === 0 && exit.state === "ok" && holders < 1000) {
       out.push({ id: "market.dead", severity: "low", points: 5, title: "No XLM trades in the last 30 days", detail: "Quiet market; price discovery is unreliable." });
     }
-  } catch { /* optional */ }
+  } catch (e) { unverified.push(`trading pattern not checked (${errMsg(e)})`); }
 
-  return out;
+  return result();
 }
+
+const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));

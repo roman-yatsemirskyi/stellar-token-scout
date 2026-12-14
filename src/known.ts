@@ -1,7 +1,8 @@
 /**
- * Registry of well-known Stellar assets whose issuer is verified against Horizon
- * (issuer home_domain) by test/live.test.ts. Anything that reuses one of these codes
- * with a different issuer is an impersonation.
+ * Registry of well-known Stellar assets (selected from the Stellar Expert top-rated list on
+ * 2026-12-15). Every issuer's on-chain home_domain was checked against Horizon when added and is
+ * re-checked by test/live.test.ts. Anything that reuses one of these codes with a different issuer is
+ * an impersonation (high rather than critical where several registered issuers share a code).
  */
 export interface KnownAsset {
   code: string;
@@ -13,10 +14,38 @@ export interface KnownAsset {
 export const KNOWN_ASSETS: KnownAsset[] = [
   { code: "USDC", issuer: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", domain: "circle.com", name: "USD Coin (Circle)" },
   { code: "EURC", issuer: "GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2", domain: "circle.com", name: "Euro Coin (Circle)" },
+  { code: "EURC", issuer: "GAQRF3UGHBT6JYQZ7YSUYCIYWAF4T2SAA5237Q5LIQYJOHHFAWDXZ7NM", domain: "mykobo.co", name: "EURC (Mykobo)" },
   { code: "AQUA", issuer: "GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA", domain: "aqua.network", name: "Aquarius" },
   { code: "yUSDC", issuer: "GDGTVWSM4MGS4T7Z6W4RPWOCHE2I6RDFCIFZGS3DOA63LWQTRNZNTTFF", domain: "ultracapital.xyz", name: "Ultra Capital yUSDC" },
   { code: "yXLM", issuer: "GARDNV3Q7YGT4AKSDF25LT32YSCCW4EV22Y2TV3I2PU2MMXJTEDL5T55", domain: "ultracapital.xyz", name: "Ultra Capital yXLM" },
+  { code: "yBTC", issuer: "GBUVRNH4RW4VLHP4C5MOF46RRIRZLAVHYGX45MVSTKA2F6TMR7E7L6NW", domain: "ultracapital.xyz", name: "Ultra Capital yBTC" },
+  { code: "yETH", issuer: "GDYQNEF2UWTK4L6HITMT53MZ6F5QWO3Q4UVE6SCGC4OMEQIZQQDERQFD", domain: "ultracapital.xyz", name: "Ultra Capital yETH" },
+  { code: "BTC", issuer: "GDPJALI4AZKUU2W426U5WKMAT6CN3AJRPIIRYR2YM54TL2GDWO5O2MZM", domain: "ultracapital.xyz", name: "Bitcoin (Ultra Capital)" },
+  { code: "ETH", issuer: "GBFXOHVAS43OIWNIO7XLRJAHT3BICFEIKOJLZVXNT572MISM4CMGSOCC", domain: "ultracapital.xyz", name: "Ethereum (Ultra Capital)" },
+  { code: "BTC", issuer: "GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5", domain: "stellarport.io", name: "Bitcoin (StellarPort)" },
+  { code: "ETH", issuer: "GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5", domain: "stellarport.io", name: "Ethereum (StellarPort)" },
+  { code: "XRP", issuer: "GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5", domain: "stellarport.io", name: "Ripple (StellarPort)" },
+  { code: "SHX", issuer: "GDSTRSHXHGJ7ZIVRBXEYE5Q74XUVCUSEKEBR7UCHEUUEK72N7I7KJ6JH", domain: "stronghold.co", name: "Stronghold SHx" },
+  { code: "PYUSD", issuer: "GDQE7IXJ4HUHV6RQHIUPRJSEZE4DRS5WY577O2FY6YQ5LVWZ7JZTU2V5", domain: "token-metadata.paxos.com", name: "PayPal USD (Paxos)" },
+  { code: "USDY", issuer: "GAJMPX5NBOG6TQFPQGRABJEEB2YE7RFRLUKJDZAZGAD5GFX4J7TADAZ6", domain: "ondo.finance", name: "Ondo US Dollar Yield" },
+  { code: "CETES", issuer: "GCRYUGD5NVARGXT56XEZI5CIFCQETYHAPQQTHO2O3IQZTHDH4LATMYWC", domain: "etherfuse.com", name: "Etherfuse CETES" },
+  { code: "USTRY", issuer: "GCRYUGD5NVARGXT56XEZI5CIFCQETYHAPQQTHO2O3IQZTHDH4LATMYWC", domain: "etherfuse.com", name: "Etherfuse USTRY" },
+  { code: "EURMTL", issuer: "GACKTN5DAZGWXRWB2WLM6OPBDHAMT6SJNGLJZPQMEZBUR4JUGBX2UK7V", domain: "mtlf.me", name: "Montelibero EURMTL" },
+  { code: "MTL", issuer: "GACKTN5DAZGWXRWB2WLM6OPBDHAMT6SJNGLJZPQMEZBUR4JUGBX2UK7V", domain: "mtlf.me", name: "Montelibero MTL" },
+  { code: "USDM", issuer: "GDHDC4GBNPMENZAOBB4NCQ25TGZPDRK6ZGWUGSI22TVFATOLRPSUUSDM", domain: "mtlf.me", name: "Montelibero USDM" },
+  { code: "NGNC", issuer: "GASBV6W7GGED66MXEVC7YZHTWWYMSVYEY35USF2HJZBLABLYIFQGXZY6", domain: "ngnc.online", name: "NGN Coin (LINK)" },
+  { code: "ARS", issuer: "GCYE7C77EB5AWAA25R5XMWNI2EDOKTTFTTPZKM2SR5DI4B4WFD52DARS", domain: "api.anclap.com", name: "Peso Digital (Anclap)" },
+  { code: "PEN", issuer: "GA4TDPNUCZPTOHB3TKUYMDCRVATXKEADH7ZEYEBWJKQKE2UBFCYNBPEN", domain: "api.anclap.com", name: "Sol Digital (Anclap)" },
+  { code: "ARST", issuer: "GCSAZVWXZKWS4XS223M5F54H2B6XPIIXZZGP7KEAIU6YSL5HDRGCI3DG", domain: "pubnet-sep.latamex.com", name: "ARST (Latamex)" },
+  { code: "CLPX", issuer: "GDYSPBVZHPQTYMGSYNOHRZQNLB3ZWFVQ2F7EP7YBOLRGD42XIC3QUX5G", domain: "clpx.finance", name: "Chilean Peso (CLPX)" },
+  { code: "ZARZ", issuer: "GAROH4EV3WVVTRQKEY43GZK3XSRBEYETRVZ7SVG5LHWOAANSMCTJBB3U", domain: "zeam.money", name: "Zeam ZAR" },
+  { code: "USDZ", issuer: "GAKTLPC4ZV37SSCITQ5IS5AQ4WPF4CF4VZJQPPAROSGXMYOATF5U6XPR", domain: "zeam.money", name: "Zeam USD" },
+  { code: "XCHF", issuer: "GDPKQ2TSNJOFSEE7XSUXPWRP27H6GFGLWD7JCHNEYYWQVGFA543EVBVT", domain: "kbtrading.org", name: "Swiss Franc (KB Trading)" },
 ];
+
+/** True when more than one registered issuer legitimately uses this code (EURC, BTC, ETH). */
+export const hasMultipleIssuers = (code: string): boolean =>
+  KNOWN_ASSETS.filter((k) => k.code.toLowerCase() === code.toLowerCase()).length > 1;
 
 /** Fold look-alike characters so "U5DC", "USDc", "U-S-D-C" collapse onto "USDC". */
 export function normalizeCode(code: string): string {

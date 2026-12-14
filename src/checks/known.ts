@@ -1,4 +1,4 @@
-import { KNOWN_ASSETS, levenshtein, normalizeCode } from "../known.js";
+import { KNOWN_ASSETS, hasMultipleIssuers, levenshtein, normalizeCode } from "../known.js";
 import type { Context, Finding } from "../types.js";
 
 /** Impersonation checks: exact official match, same code / other issuer, look-alike codes, vanity issuers. */
@@ -25,18 +25,21 @@ export async function checkKnownAssets({ asset }: Context): Promise<Finding[]> {
   const sameCode = KNOWN_ASSETS.find((k) => k.code.toLowerCase() === asset.code.toLowerCase());
   if (sameCode) {
     const exactCase = sameCode.code === asset.code;
+    const shared = hasMultipleIssuers(asset.code);
+    const others = KNOWN_ASSETS.filter((k) => k.code.toLowerCase() === asset.code.toLowerCase());
     out.push({
-      id: "known.impersonation", severity: "critical", points: 80,
+      id: "known.impersonation", severity: shared ? "high" : "critical", points: shared ? 60 : 80,
       title: `Impersonates ${sameCode.name}`,
       detail: `The code ${exactCase ? asset.code : `${asset.code} (case-folded ${sameCode.code})`} belongs to the real asset issued by ${sameCode.issuer} (${sameCode.domain}), but this asset has a different issuer. Anyone can issue a token with any code on Stellar.`,
-      evidence: { officialIssuer: sameCode.issuer, officialDomain: sameCode.domain },
+      evidence: { officialIssuer: sameCode.issuer, officialDomain: sameCode.domain, ...(shared ? { registeredIssuers: others.map((o) => o.issuer) } : {}) },
     });
   } else {
     const norm = normalizeCode(asset.code);
+    // One-character substitutions only count for long codes: with many 4-letter USD* tickers registered, USDT vs USDC would be noise.
     for (const k of KNOWN_ASSETS) {
       const kn = normalizeCode(k.code);
       const dist = levenshtein(norm, kn);
-      if (norm === kn || (kn.length >= 4 && dist <= 1)) {
+      if (norm === kn || (dist <= 1 && (norm.length !== kn.length ? kn.length >= 4 : kn.length >= 6))) {
         out.push({
           id: "known.lookalike", severity: "high", points: 45,
           title: `Look-alike of ${k.code}`,

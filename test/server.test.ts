@@ -1,0 +1,154 @@
+import type { AddressInfo } from "node:net";
+import { Keypair } from "@stellar/stellar-sdk";
+import { afterEach, describe, expect, it } from "vitest";
+import { createApp, type AppOptions } from "../src/app.js";
+import type { Horizon } from "../src/horizon.js";
+import type { Report } from "../src/types.js";
+import { verifyAttestation, type X402Config } from "../src/x402.js";
+
+const ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+const ASSET = `USDC:${ISSUER}`;
+const PAYER = Keypair.random().publicKey();
+const PAY_TO = Keypair.random().publicKey();
+const cfg: X402Config = { payTo: PAY_TO, priceXlm: "1", network: "testnet", secret: "test-secret", ttlSeconds: 600 };
+const HASH = "b".repeat(64);
+
+const fakeReport = (asset = { code: "USDC", issuer: ISSUER }): Report => ({
+  asset, network: "public", checkedAt: "2026-12-15T00:00:00Z", score: 100, grade: "A", verdict: "likely-legit", summary: "ok", findings: [], unverified: [],
+});
+
+class MemUsed {
+  s = new Set<string>(); saved = 0;
+  has(h: string) { return this.s.has(h); } add(h: string) { this.s.add(h); return this; } delete(h: string) { return this.s.delete(h); } save() { this.saved++; }
+}
+
+/** Horizon double that accepts a payment whose memo equals `memoHex` sent by `payer`. */
+const paidHorizon = (memoHex: string, payer = PAYER, delayMs = 0): Horizon => ({
+  getOrNull: async () => { if (delayMs) await new Promise((r) => setTimeout(r, delayMs)); return { successful: true, memo_type: "hash", source_account: payer, memo: Buffer.from(memoHex, "hex").toString("base64") }; },
+  get: async () => ({ _embedded: { records: [{ type: "payment", asset_type: "native", to: PAY_TO, from: payer, amount: "1.0000000" }] } }),
+}) as unknown as Horizon;
+
+const servers: Array<{ close(): void }> = [];
+afterEach(() => { for (const s of servers.splice(0)) s.close(); });
+
+async function start(over: Partial<AppOptions> = {}) {
+  const used = new MemUsed();
+  const app = createApp({ x402: cfg, signer: Keypair.random(), used, paymentHorizon: paidHorizon(""), indexHtml: "<html>UI</html>", scout: async (a) => fakeReport(a), ...over });
+  await new Promise<void>((r) => app.listen(0, "127.0.0.1", r));
+  servers.push(app);
+  return { base: `http://127.0.0.1:${(app.address() as AddressInfo).port}`, used };
+}
+const xpay = (p: object) => ({ "x-payment": Buffer.from(JSON.stringify(p)).toString("base64") });
+
+describe("HTTP server: free mode", () => {
+  it("serves the web UI and free checks WITHOUT any PAY_TO configured", async () => {
+    const { base } = await start({ x402: null });
+    expect(await (await fetch(`${base}/`)).text()).toContain("UI");
+    const r = await fetch(`${base}/api/free/check?asset=${ASSET}`);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ paid: false, score: 100, verdict: "likely-legit" });
+    const health = await (await fetch(`${base}/api/health`)).json();
+    expect(health).toMatchObject({ ok: true, paidEnabled: false, payTo: null });
+  });
+  it("disables the paid route with a clear message (503) when PAY_TO is missing", async () => {
+    const { base } = await start({ x402: null });
+    const r = await fetch(`${base}/api/v1/check?asset=${ASSET}&payer=${PAYER}`);
+    expect(r.status).toBe(503);
+    expect((await r.json()).error).toMatch(/PAY_TO is not configured/);
+  });
+  it("returns 400 with a specific message for a bad asset, 404 for unknown paths", async () => {
+    const { base } = await start();
+    const r = await fetch(`${base}/api/free/check?asset=USDC`);
+    expect(r.status).toBe(400);
+    expect((await r.json()).error).toMatch(/Missing the issuer.*colon/i);
+    expect((await fetch(`${base}/nope`)).status).toBe(404);
+  });
+  it("rate limits free checks (429)", async () => {
+    const { base } = await start({ freeLimitPerMinute: 3 });
+    const codes: number[] = [];
+    for (let i = 0; i < 5; i++) codes.push((await fetch(`${base}/api/free/check?asset=${ASSET}`)).status);
+    expect(codes).toEqual([200, 200, 200, 429, 429]);
+  });
+});
+
+describe("HTTP server: paid x402 route", () => {
+  it("answers 402 with payment requirements bound to the payer", async () => {
+    const { base } = await start();
+    const r = await fetch(`${base}/api/v1/check?asset=${ASSET}&payer=${PAYER}`);
+    expect(r.status).toBe(402);
+    const body = await r.json();
+    expect(body.accepts[0]).toMatchObject({ scheme: "exact", asset: "native", payTo: PAY_TO, maxAmountRequired: "1", memoType: "hash", payer: PAYER, network: "stellar-testnet" });
+    expect(body.accepts[0].memo).toMatch(/^[0-9a-f]{64}$/);
+    expect(body.accepts[0].nonce).toMatch(/^[0-9a-f]{32}$/);
+  });
+  it("requires the payer parameter", async () => {
+    const { base } = await start();
+    const r = await fetch(`${base}/api/v1/check?asset=${ASSET}`);
+    expect(r.status).toBe(400);
+    expect((await r.json()).error).toMatch(/payer/);
+  });
+  it("rejects a malformed X-PAYMENT header (400)", async () => {
+    const { base } = await start();
+    expect((await fetch(`${base}/api/v1/check?asset=${ASSET}&payer=${PAYER}`, { headers: { "x-payment": "###" } })).status).toBe(400);
+  });
+
+  it("full flow: 402 -> pay -> 200 with a valid Ed25519 attestation; replay -> 402", async () => {
+    const signer = Keypair.random();
+    let memo = "";
+    const horizon = { getOrNull: async () => ({ successful: true, memo_type: "hash", source_account: PAYER, memo: Buffer.from(memo, "hex").toString("base64") }), get: paidHorizon("").get } as unknown as Horizon;
+    const { base, used } = await start({ signer, paymentHorizon: horizon });
+    const url = `${base}/api/v1/check?asset=${ASSET}&payer=${PAYER}`;
+    const req = (await (await fetch(url)).json()).accepts[0];
+    memo = req.memo;
+    const headers = xpay({ txHash: HASH, expiresAt: req.expiresAt, nonce: req.nonce });
+    const ok = await fetch(url, { headers });
+    expect(ok.status).toBe(200);
+    const body = await ok.json();
+    expect(body.payment.txHash).toBe(HASH);
+    expect(verifyAttestation(body.report, body.attestation)).toBe(true);
+    expect(body.attestation.publicKey).toBe(signer.publicKey());
+    expect(ok.headers.get("x-payment-response")).toBeTruthy();
+    expect(used.saved).toBe(1);
+    const replay = await fetch(url, { headers });
+    expect(replay.status).toBe(402);
+    expect((await replay.json()).error).toBe("payment already used");
+  });
+
+  it("two parallel requests with the same txHash: exactly one gets the report", async () => {
+    let memo = "";
+    const horizon = { getOrNull: async () => { await new Promise((r) => setTimeout(r, 30)); return { successful: true, memo_type: "hash", source_account: PAYER, memo: Buffer.from(memo, "hex").toString("base64") }; }, get: paidHorizon("").get } as unknown as Horizon;
+    const { base } = await start({ paymentHorizon: horizon });
+    const url = `${base}/api/v1/check?asset=${ASSET}&payer=${PAYER}`;
+    const req = (await (await fetch(url)).json()).accepts[0];
+    memo = req.memo;
+    const headers = xpay({ txHash: HASH, expiresAt: req.expiresAt, nonce: req.nonce });
+    const codes = (await Promise.all(Array.from({ length: 6 }, () => fetch(url, { headers })))).map((r) => r.status).sort();
+    expect(codes).toEqual([200, 402, 402, 402, 402, 402]);
+  });
+
+  it("rejects a stranger's public transaction presented for a different payer/asset", async () => {
+    const OTHER = Keypair.random().publicKey();
+    let memo = "";
+    // the tx on chain was sent by PAYER; a thief asks for a challenge as OTHER and tries to use it
+    const horizon = { getOrNull: async () => ({ successful: true, memo_type: "hash", source_account: PAYER, memo: Buffer.from(memo, "hex").toString("base64") }), get: paidHorizon("").get } as unknown as Horizon;
+    const { base } = await start({ paymentHorizon: horizon });
+    const url = `${base}/api/v1/check?asset=${ASSET}&payer=${PAYER}`;
+    const req = (await (await fetch(url)).json()).accepts[0];
+    memo = req.memo; // victim's memo, visible on chain
+    const thief = await fetch(`${base}/api/v1/check?asset=GOLD:${ISSUER}&payer=${OTHER}`, { headers: xpay({ txHash: HASH, expiresAt: req.expiresAt, nonce: "0".repeat(32) }) });
+    expect(thief.status).toBe(402);
+  });
+
+  it("a failed verification releases the hash so the real payment can still be redeemed", async () => {
+    let memo = "wrong";
+    const horizon = { getOrNull: async () => ({ successful: true, memo_type: "hash", source_account: PAYER, memo: Buffer.from(memo.padEnd(64, "0").slice(0, 64), "hex").toString("base64") }), get: paidHorizon("").get } as unknown as Horizon;
+    const { base, used } = await start({ paymentHorizon: horizon });
+    const url = `${base}/api/v1/check?asset=${ASSET}&payer=${PAYER}`;
+    const req = (await (await fetch(url)).json()).accepts[0];
+    const headers = xpay({ txHash: HASH, expiresAt: req.expiresAt, nonce: req.nonce });
+    expect((await fetch(url, { headers })).status).toBe(402);
+    expect(used.has(HASH)).toBe(false);
+    memo = req.memo;
+    expect((await fetch(url, { headers })).status).toBe(200);
+  });
+});
