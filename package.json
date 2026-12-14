@@ -10,6 +10,7 @@
     "test": "vitest run --exclude test/live.test.ts",
     "test:live": "vitest run test/live.test.ts",
     "typecheck": "tsc --noEmit",
+    "keys": "tsx scripts/gen-keys.ts",
     "demo:pay": "tsx scripts/pay-demo.ts"
   },
   "dependencies": {
