@@ -102,7 +102,8 @@ export async function fetchToml(domain: string, opts: FetchTomlOptions = {}): Pr
     return { ok: true, url, data };
   } catch (e) {
     if (e instanceof TooLarge) return { ok: false, url, reason: "stellar.toml larger than 256 KiB" };
-    return { ok: false, url, reason: e instanceof Error ? e.message : String(e) };
+    const msg = (e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 200);
+    return { ok: false, url, reason: msg };
   } finally {
     clearTimeout(timer);
   }

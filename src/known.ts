@@ -1,7 +1,7 @@
 /**
  * Registry of well-known Stellar assets (selected from the Stellar Expert top-rated list on
  * 2026-12-15). Every issuer's on-chain home_domain was checked against Horizon when added and is
- * re-checked by test/live.test.ts. Anything that reuses one of these codes with a different issuer is
+ * re-checked by test/live.test.ts. Generic fiat tickers (ARS, PEN, ARST, USD, USDM...) are deliberately left out: many unrelated anchors legitimately reuse them, so flagging them would be a false positive. Anything that reuses one of these codes with a different issuer is
  * an impersonation (high rather than critical where several registered issuers share a code).
  */
 export interface KnownAsset {
@@ -32,11 +32,7 @@ export const KNOWN_ASSETS: KnownAsset[] = [
   { code: "USTRY", issuer: "GCRYUGD5NVARGXT56XEZI5CIFCQETYHAPQQTHO2O3IQZTHDH4LATMYWC", domain: "etherfuse.com", name: "Etherfuse USTRY" },
   { code: "EURMTL", issuer: "GACKTN5DAZGWXRWB2WLM6OPBDHAMT6SJNGLJZPQMEZBUR4JUGBX2UK7V", domain: "mtlf.me", name: "Montelibero EURMTL" },
   { code: "MTL", issuer: "GACKTN5DAZGWXRWB2WLM6OPBDHAMT6SJNGLJZPQMEZBUR4JUGBX2UK7V", domain: "mtlf.me", name: "Montelibero MTL" },
-  { code: "USDM", issuer: "GDHDC4GBNPMENZAOBB4NCQ25TGZPDRK6ZGWUGSI22TVFATOLRPSUUSDM", domain: "mtlf.me", name: "Montelibero USDM" },
   { code: "NGNC", issuer: "GASBV6W7GGED66MXEVC7YZHTWWYMSVYEY35USF2HJZBLABLYIFQGXZY6", domain: "ngnc.online", name: "NGN Coin (LINK)" },
-  { code: "ARS", issuer: "GCYE7C77EB5AWAA25R5XMWNI2EDOKTTFTTPZKM2SR5DI4B4WFD52DARS", domain: "api.anclap.com", name: "Peso Digital (Anclap)" },
-  { code: "PEN", issuer: "GA4TDPNUCZPTOHB3TKUYMDCRVATXKEADH7ZEYEBWJKQKE2UBFCYNBPEN", domain: "api.anclap.com", name: "Sol Digital (Anclap)" },
-  { code: "ARST", issuer: "GCSAZVWXZKWS4XS223M5F54H2B6XPIIXZZGP7KEAIU6YSL5HDRGCI3DG", domain: "pubnet-sep.latamex.com", name: "ARST (Latamex)" },
   { code: "CLPX", issuer: "GDYSPBVZHPQTYMGSYNOHRZQNLB3ZWFVQ2F7EP7YBOLRGD42XIC3QUX5G", domain: "clpx.finance", name: "Chilean Peso (CLPX)" },
   { code: "ZARZ", issuer: "GAROH4EV3WVVTRQKEY43GZK3XSRBEYETRVZ7SVG5LHWOAANSMCTJBB3U", domain: "zeam.money", name: "Zeam ZAR" },
   { code: "USDZ", issuer: "GAKTLPC4ZV37SSCITQ5IS5AQ4WPF4CF4VZJQPPAROSGXMYOATF5U6XPR", domain: "zeam.money", name: "Zeam USD" },
