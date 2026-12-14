@@ -1,0 +1,25 @@
+{
+  "name": "stellar-token-scout",
+  "version": "0.1.0",
+  "description": "Scam-asset checker for Stellar with an x402-style paid API for agents",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "check": "tsx src/cli.ts",
+    "serve": "tsx src/server.ts",
+    "test": "vitest run --exclude test/live.test.ts",
+    "test:live": "vitest run test/live.test.ts",
+    "typecheck": "tsc --noEmit",
+    "demo:pay": "tsx scripts/pay-demo.ts"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.5.0",
+    "smol-toml": "^1.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
