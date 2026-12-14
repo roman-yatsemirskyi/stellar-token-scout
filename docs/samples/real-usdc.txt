@@ -1,0 +1,17 @@
+USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN  (public)
+Score 100/100  Grade A  Verdict: LIKELY-LEGIT
+No strong scam signals; looks like an established asset. 4 positive signal(s).
+
+[INFO]     Issuer can freeze holders (AUTH_REVOCABLE)
+           Expected for a regulated issuer: freezes are used for sanctions/compliance. Registered as an official issuer, so not penalized.
+[OK]       Issuer account is 1+ year(s) old  (+5)
+           Long-lived issuer account.
+[OK]       Can sell 100 USDC for ~834.95 XLM  (+8)
+           A real payment path to XLM exists through the order book and/or AMM pools.
+[OK]       2,648,079 holders  (+10)
+           Broad adoption is hard to fake.
+[OK]       Matches the official USD Coin (Circle) issuer  (+30)
+           USDC issued by GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN is the registered issuer for USD Coin (Circle) (circle.com).
+
+Could not verify:
+  - stellar.toml: stellar.toml for circle.com unreachable from this network (HTTP 403); issuer is on the official registry

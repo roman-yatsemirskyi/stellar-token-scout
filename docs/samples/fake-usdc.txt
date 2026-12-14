@@ -1,0 +1,18 @@
+USDC:GDXCM4ASYQJMNLEXO7NO2BLGXB2FQBHH6AXBQEDIWCGPPAKCZVYEUSDC  (public)
+Score 0/100  Grade F  Verdict: LIKELY-SCAM
+Strong scam indicators; do not buy or accept this asset. Main concerns: Impersonates USD Coin (Circle); Cannot sell 100 USDC for XLM; stellar.toml at aubankxlm.com could not be fetched.
+
+[CRITICAL] Impersonates USD Coin (Circle)  (-80)
+           The code USDC belongs to the real asset issued by GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN (circle.com), but this asset has a different issuer. Anyone can issue a token with any code on Stellar.
+[HIGH]     Cannot sell 100 USDC for XLM  (-30)
+           Horizon finds no payment path (order book or AMM) from this asset to XLM. Holders are likely unable to cash out.
+[MEDIUM]   stellar.toml at aubankxlm.com could not be fetched  (-12)
+           https://aubankxlm.com/.well-known/stellar.toml: fetch failed. The declared domain does not confirm the asset.
+[MEDIUM]   83 holders  (-12)
+           Very small holder base.
+[MEDIUM]   Top holder owns 60% of supply  (-10)
+           Highly concentrated supply.
+[LOW]      Issuer address is a vanity address spelling the asset code  (-5)
+           The issuer's public key ends with the asset code. Scammers grind such addresses so the asset looks authentic in wallets; legitimate issuers occasionally do it too, so this is a weak signal.
+[INFO]     Issuer is controlled by a single key
+           One key can mint unlimited supply and change flags. Normal for small projects, but concentrates trust.

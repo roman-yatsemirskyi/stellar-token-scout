@@ -1,0 +1,20 @@
+GOLD:GDYJT6F6X7JMJIXLBWPBVJQCLS264S4YQN2EU6S7YBX7NLJV3YCOSSOL  (public)
+Score 4/100  Grade F  Verdict: LIKELY-SCAM
+Strong scam indicators; do not buy or accept this asset. Main concerns: Cannot sell 100 GOLD for XLM; Issuer can claw back tokens; Issuer can freeze holders (AUTH_REVOCABLE).
+
+[HIGH]     Cannot sell 100 GOLD for XLM  (-30)
+           Horizon finds no payment path (order book or AMM) from this asset to XLM. Holders are likely unable to cash out.
+[HIGH]     Issuer can claw back tokens  (-25)
+           AUTH_CLAWBACK_ENABLED is set: the issuer can forcibly take this asset from any holder's wallet at any time.
+[MEDIUM]   Issuer can freeze holders (AUTH_REVOCABLE)  (-12)
+           The issuer can revoke a holder's authorization, freezing their balance. Regulated stablecoins do this for compliance; for an unknown token it is a rug-pull lever.
+[MEDIUM]   stellar.toml at sol-gold.exchange could not be fetched  (-12)
+           https://sol-gold.exchange/.well-known/stellar.toml: fetch failed. The declared domain does not confirm the asset.
+[MEDIUM]   34 holders  (-12)
+           Very small holder base.
+[MEDIUM]   Top holder owns 86% of supply  (-10)
+           Highly concentrated supply.
+[INFO]     Issuer is controlled by a single key
+           One key can mint unlimited supply and change flags. Normal for small projects, but concentrates trust.
+[OK]       Issuer account is 1+ year(s) old  (+5)
+           Long-lived issuer account.

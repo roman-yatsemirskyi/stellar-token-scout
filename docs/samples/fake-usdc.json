@@ -1,0 +1,83 @@
+{
+  "asset": {
+    "code": "USDC",
+    "issuer": "GDXCM4ASYQJMNLEXO7NO2BLGXB2FQBHH6AXBQEDIWCGPPAKCZVYEUSDC"
+  },
+  "network": "public",
+  "checkedAt": "2026-12-14T21:17:38.965Z",
+  "score": 0,
+  "grade": "F",
+  "verdict": "likely-scam",
+  "summary": "Strong scam indicators; do not buy or accept this asset. Main concerns: Impersonates USD Coin (Circle); Cannot sell 100 USDC for XLM; stellar.toml at aubankxlm.com could not be fetched.",
+  "findings": [
+    {
+      "id": "known.impersonation",
+      "severity": "critical",
+      "points": 80,
+      "title": "Impersonates USD Coin (Circle)",
+      "detail": "The code USDC belongs to the real asset issued by GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN (circle.com), but this asset has a different issuer. Anyone can issue a token with any code on Stellar.",
+      "evidence": {
+        "officialIssuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+        "officialDomain": "circle.com"
+      }
+    },
+    {
+      "id": "market.no_exit",
+      "severity": "high",
+      "points": 30,
+      "title": "Cannot sell 100 USDC for XLM",
+      "detail": "Horizon finds no payment path (order book or AMM) from this asset to XLM. Holders are likely unable to cash out.",
+      "evidence": {
+        "testAmount": 100,
+        "orderBookBids": 0,
+        "liquidityPools": 0
+      }
+    },
+    {
+      "id": "toml.unreachable",
+      "severity": "medium",
+      "points": 12,
+      "title": "stellar.toml at aubankxlm.com could not be fetched",
+      "detail": "https://aubankxlm.com/.well-known/stellar.toml: fetch failed. The declared domain does not confirm the asset.",
+      "evidence": {
+        "domain": "aubankxlm.com",
+        "reason": "fetch failed"
+      }
+    },
+    {
+      "id": "market.holders",
+      "severity": "medium",
+      "points": 12,
+      "title": "83 holders",
+      "detail": "Very small holder base.",
+      "evidence": {
+        "holders": 83
+      }
+    },
+    {
+      "id": "market.concentration",
+      "severity": "medium",
+      "points": 10,
+      "title": "Top holder owns 60% of supply",
+      "detail": "Highly concentrated supply.",
+      "evidence": {
+        "topShare": 0.6023362146286301
+      }
+    },
+    {
+      "id": "issuer.vanity",
+      "severity": "low",
+      "points": 5,
+      "title": "Issuer address is a vanity address spelling the asset code",
+      "detail": "The issuer's public key ends with the asset code. Scammers grind such addresses so the asset looks authentic in wallets; legitimate issuers occasionally do it too, so this is a weak signal."
+    },
+    {
+      "id": "issuer.single_signer",
+      "severity": "info",
+      "points": 0,
+      "title": "Issuer is controlled by a single key",
+      "detail": "One key can mint unlimited supply and change flags. Normal for small projects, but concentrates trust."
+    }
+  ],
+  "unverified": []
+}

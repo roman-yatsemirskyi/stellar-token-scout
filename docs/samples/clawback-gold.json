@@ -1,0 +1,98 @@
+{
+  "asset": {
+    "code": "GOLD",
+    "issuer": "GDYJT6F6X7JMJIXLBWPBVJQCLS264S4YQN2EU6S7YBX7NLJV3YCOSSOL"
+  },
+  "network": "public",
+  "checkedAt": "2026-12-14T21:17:49.409Z",
+  "score": 4,
+  "grade": "F",
+  "verdict": "likely-scam",
+  "summary": "Strong scam indicators; do not buy or accept this asset. Main concerns: Cannot sell 100 GOLD for XLM; Issuer can claw back tokens; Issuer can freeze holders (AUTH_REVOCABLE).",
+  "findings": [
+    {
+      "id": "market.no_exit",
+      "severity": "high",
+      "points": 30,
+      "title": "Cannot sell 100 GOLD for XLM",
+      "detail": "Horizon finds no payment path (order book or AMM) from this asset to XLM. Holders are likely unable to cash out.",
+      "evidence": {
+        "testAmount": 100,
+        "orderBookBids": 0,
+        "liquidityPools": 0
+      }
+    },
+    {
+      "id": "issuer.clawback",
+      "severity": "high",
+      "points": 25,
+      "title": "Issuer can claw back tokens",
+      "detail": "AUTH_CLAWBACK_ENABLED is set: the issuer can forcibly take this asset from any holder's wallet at any time.",
+      "evidence": {
+        "flags": {
+          "auth_required": false,
+          "auth_revocable": true,
+          "auth_immutable": false,
+          "auth_clawback_enabled": true
+        }
+      }
+    },
+    {
+      "id": "issuer.revocable",
+      "severity": "medium",
+      "points": 12,
+      "title": "Issuer can freeze holders (AUTH_REVOCABLE)",
+      "detail": "The issuer can revoke a holder's authorization, freezing their balance. Regulated stablecoins do this for compliance; for an unknown token it is a rug-pull lever."
+    },
+    {
+      "id": "toml.unreachable",
+      "severity": "medium",
+      "points": 12,
+      "title": "stellar.toml at sol-gold.exchange could not be fetched",
+      "detail": "https://sol-gold.exchange/.well-known/stellar.toml: fetch failed. The declared domain does not confirm the asset.",
+      "evidence": {
+        "domain": "sol-gold.exchange",
+        "reason": "fetch failed"
+      }
+    },
+    {
+      "id": "market.holders",
+      "severity": "medium",
+      "points": 12,
+      "title": "34 holders",
+      "detail": "Very small holder base.",
+      "evidence": {
+        "holders": 34
+      }
+    },
+    {
+      "id": "market.concentration",
+      "severity": "medium",
+      "points": 10,
+      "title": "Top holder owns 86% of supply",
+      "detail": "Highly concentrated supply.",
+      "evidence": {
+        "topShare": 0.8570215001852206
+      }
+    },
+    {
+      "id": "issuer.single_signer",
+      "severity": "info",
+      "points": 0,
+      "title": "Issuer is controlled by a single key",
+      "detail": "One key can mint unlimited supply and change flags. Normal for small projects, but concentrates trust."
+    },
+    {
+      "id": "issuer.age",
+      "severity": "positive",
+      "points": -5,
+      "title": "Issuer account is 1+ year(s) old",
+      "detail": "Long-lived issuer account.",
+      "evidence": {
+        "createdAt": "2025-11-07T03:57:42Z",
+        "ageDays": 402
+      }
+    }
+  ],
+  "unverified": []
+}

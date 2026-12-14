@@ -1,0 +1,67 @@
+{
+  "asset": {
+    "code": "USDC",
+    "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+  },
+  "network": "public",
+  "checkedAt": "2026-12-14T21:17:29.822Z",
+  "score": 100,
+  "grade": "A",
+  "verdict": "likely-legit",
+  "summary": "No strong scam signals; looks like an established asset. 4 positive signal(s).",
+  "findings": [
+    {
+      "id": "issuer.revocable",
+      "severity": "info",
+      "points": 0,
+      "title": "Issuer can freeze holders (AUTH_REVOCABLE)",
+      "detail": "Expected for a regulated issuer: freezes are used for sanctions/compliance. Registered as an official issuer, so not penalized."
+    },
+    {
+      "id": "issuer.age",
+      "severity": "positive",
+      "points": -5,
+      "title": "Issuer account is 1+ year(s) old",
+      "detail": "Long-lived issuer account.",
+      "evidence": {
+        "createdAt": "2025-11-04T07:49:12Z",
+        "ageDays": 405
+      }
+    },
+    {
+      "id": "market.exit",
+      "severity": "positive",
+      "points": -8,
+      "title": "Can sell 100 USDC for ~835.05 XLM",
+      "detail": "A real payment path to XLM exists through the order book and/or AMM pools.",
+      "evidence": {
+        "testAmount": 100,
+        "xlmOut": 835.0508786,
+        "liquidityPools": 922
+      }
+    },
+    {
+      "id": "market.holders",
+      "severity": "positive",
+      "points": -10,
+      "title": "2,648,079 holders",
+      "detail": "Broad adoption is hard to fake.",
+      "evidence": {
+        "holders": 2648079
+      }
+    },
+    {
+      "id": "known.official",
+      "severity": "positive",
+      "points": -30,
+      "title": "Matches the official USD Coin (Circle) issuer",
+      "detail": "USDC issued by GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN is the registered issuer for USD Coin (Circle) (circle.com).",
+      "evidence": {
+        "domain": "circle.com"
+      }
+    }
+  ],
+  "unverified": [
+    "stellar.toml: stellar.toml for circle.com unreachable from this network (HTTP 403); issuer is on the official registry"
+  ]
+}
