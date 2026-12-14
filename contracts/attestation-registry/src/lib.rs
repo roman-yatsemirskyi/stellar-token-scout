@@ -39,6 +39,7 @@ pub struct AttestationRegistry;
 
 #[contractimpl]
 impl AttestationRegistry {
+    #[allow(deprecated)]
     /// Records an attestation. Requires the attester's signature; fails if the hash already exists.
     pub fn record(
         env: Env,

@@ -34,10 +34,10 @@ Want the web UI instead? `npm run serve` and open <http://localhost:8787> (works
 
 **Real (verified against live networks):** all Horizon reads (mainnet), `stellar.toml` fetching, the exit simulation, the scoring, the 402 payment flow settled by an actual Stellar **testnet** payment that the server verifies on Horizon, and the Ed25519 attestations.
 
-**Mocked only in the offline unit tests:** Horizon responses and `stellar.toml` (`npm test`, 133 tests, deterministic). The live suite (`npm run test:live`, 5 tests) hits real mainnet.
+**Mocked only in the offline unit tests:** Horizon responses and `stellar.toml` (`npm test`, 139 tests, deterministic). The live suite (`npm run test:live`, 5 tests) hits real mainnet.
 
 **Not built / honest gaps:**
-- No Soroban smart contract and no on-chain attestation registry. The only on-chain component is the payment settlement itself.
+- The Soroban attestation registry is deployed on **testnet only** (see below); it is not on mainnet, and recording from the server is opt-in (`REGISTRY_CONTRACT_ID`) and untested against a live paid request (the unit/integration tests mock the recorder; the real on-chain record was made by `scripts/record-demo.ts`).
 - Payments are settled on **testnet** in the demo; mainnet is one env var (`PAYMENT_NETWORK=public`) but has not been exercised.
 - It is x402-*style*, not a facilitator-compatible x402 implementation (we verify the Stellar payment directly on Horizon).
 - No hosted demo, no MCP wrapper or npm package yet.
@@ -122,7 +122,19 @@ This follows the shape of the x402 protocol (402 + payment header + settlement r
 | Attestation signer | `GBWJO4YPXNEP5W45TILH2DW3BRXAQPG2JOC2F2B7K2EJRZ2JFFYGHNG2` |
 
 The demo run printed: report served, attestation signature valid, and a replay of the same payment rejected with HTTP 402.
-No Soroban contract is deployed; the on-chain component is the payment settlement.
+
+### Soroban attestation registry (Stellar testnet)
+
+`contracts/attestation-registry` (Rust, soroban-sdk 23) stores `Attestation { report_hash, asset_code, issuer, score, verdict, attester, ledger, timestamp }` keyed by the SHA-256 of a report. `record(...)` requires the attester's auth, rejects scores over 100 and refuses to overwrite an existing hash (first attester wins, nobody can rewrite it); `get(report_hash)` reads it back; each record emits an `attest` event. `cargo test` runs 7 contract tests.
+
+| What | Value |
+|---|---|
+| Contract ID (testnet) | [`CDHNLV4WRUORJHLNJITFYX5KJY6H5EURJVCKQQ73OCJKK6GQIMZRVDON`](https://stellar.expert/explorer/testnet/contract/CDHNLV4WRUORJHLNJITFYX5KJY6H5EURJVCKQQ73OCJKK6GQIMZRVDON) |
+| Deploy tx | [`3fd7d3412505d9b19098b8d00c1d4dae71c8edf499a77b0fd8b805e58e9350cf`](https://stellar.expert/explorer/testnet/tx/3fd7d3412505d9b19098b8d00c1d4dae71c8edf499a77b0fd8b805e58e9350cf) |
+| Attestation tx (USDC report, score 100) | [`a87dfdf744cff751ea230448964c37ed95b51605b248b0d111e6550089d4b172`](https://stellar.expert/explorer/testnet/tx/a87dfdf744cff751ea230448964c37ed95b51605b248b0d111e6550089d4b172) |
+| Report SHA-256 | `3ffdb2581da9a0de433f2391cdb7c20e110df0d49e9447c9f4c4650ff28fe7a9` |
+
+`get` on that hash returned the stored record, and a second `record` for the same hash failed with contract error #1 (AlreadyRecorded). Enable it on the server with `REGISTRY_CONTRACT_ID=C...` (paid reports are then also recorded on-chain, fire-and-forget; failures never affect the response). Build: `stellar contract build`; record a demo attestation: `npx tsx scripts/record-demo.ts`.
 
 ## Design notes
 
