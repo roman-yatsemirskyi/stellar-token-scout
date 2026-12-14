@@ -19,16 +19,37 @@
   .f { border-left:4px solid var(--line); padding:6px 0 6px 12px; margin:10px 0; } .f b { display:block; } .f span { color:var(--mute); font-size:14px; }
   .critical{border-color:var(--crit)} .high{border-color:var(--bad)} .medium{border-color:var(--warn)} .low{border-color:#7dd3fc} .info{border-color:var(--mute)} .positive{border-color:var(--ok)}
   .likely-legit{background:#0f3d2e;color:var(--ok)} .caution{background:#44370f;color:var(--warn)} .high-risk,.likely-scam{background:#4a1616;color:var(--bad)}
-  .err { color: var(--bad); } small { color: var(--mute); } a { color:#9bb0ff; }
+  .sr-only { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
+  label { display:block; margin-bottom:6px; font-weight:600; }
+  :focus-visible { outline: 3px solid #ffd166; outline-offset: 2px; }
+  .legend { font-size:13px; color:var(--mute); } .legend table { border-collapse:collapse; margin:6px 0; } .legend th, .legend td { text-align:left; padding:3px 14px 3px 0; border-bottom:1px solid var(--line); font-weight:400; } .legend th { color:var(--ink); }
+  .legend summary { cursor:pointer; color:#9bb0ff; }
+  .err { color: #ff9b9b; } small { color: var(--mute); } a { color:#9bb0ff; }
 </style>
 </head>
 <body>
 <main>
   <h1>Stellar Token Scout</h1>
   <p class="sub">Paste a Stellar asset (<code>CODE:ISSUER</code>) and see whether it is a fake, a rug-pull setup, or the real thing.</p>
-  <form id="f"><input id="asset" placeholder="USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN" spellcheck="false" autocomplete="off"><button id="go">Scout</button></form>
-  <div class="ex" id="ex"></div>
-  <div id="out"></div>
+  <form id="f"><div style="flex:1"><label for="asset">Stellar asset (CODE:ISSUER or CODE ISSUER)</label><input id="asset" style="width:100%" placeholder="USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN" spellcheck="false" autocomplete="off" aria-describedby="hint"></div><button id="go" type="submit" style="align-self:flex-end">Scout</button></form>
+  <p id="hint" class="sub" style="margin:6px 0 0;font-size:13px">Example: <code>USDC:GA5ZSE...4KZVN</code>. The issuer is the 56-character address starting with G.</p>
+  <div class="ex" id="ex" role="group" aria-label="Example assets"></div>
+  <div id="out" role="status" aria-live="polite" aria-atomic="true"></div>
+  <details class="legend card">
+    <summary>How to read the score</summary>
+    <p>The score runs from <b>0</b> (certain scam) to <b>100</b> (no risk signals). It starts at 100; each finding subtracts or adds points. Any <i>critical</i> finding (for example impersonating a registered asset) caps the score at 10.</p>
+    <table>
+      <caption class="sr-only">Score ranges and grades</caption>
+      <tr><th scope="col">Score</th><th scope="col">Grade</th></tr>
+      <tr><td>85 to 100</td><td>A</td></tr>
+      <tr><td>70 to 84</td><td>B</td></tr>
+      <tr><td>50 to 69</td><td>C</td></tr>
+      <tr><td>30 to 49</td><td>D</td></tr>
+      <tr><td>0 to 29</td><td>F</td></tr>
+    </table>
+    <p>Verdict: <b>likely legit</b> at 75 and above, <b>caution</b> 50 to 74, <b>high risk</b> 25 to 49, <b>likely scam</b> below 25 or with any critical finding.</p>
+    <p>Findings marked <i>Could not verify</i> are checks that failed to run (network error, unreachable site). They are never counted as clean and never as a scam signal.</p>
+  </details>
   <p><small>Heuristic due-diligence aid, not financial advice. Agents: use the paid <code>/api/v1/check</code> endpoint (x402-style, pay in XLM on Stellar) for signed machine-readable reports.</small></p>
 </main>
 <script>
@@ -47,19 +68,21 @@ const q = new URLSearchParams(location.search).get("asset"); if (q) { $("asset")
 async function run() {
   const asset = $("asset").value.trim(); if (!asset) return;
   const out = $("out"); out.replaceChildren(el("p", "", "Checking Horizon and stellar.toml..."));
+  out.setAttribute("aria-busy", "true");
   $("go").disabled = true;
   try {
     const r = await fetch("/api/free/check?asset=" + encodeURIComponent(asset)); const d = await r.json();
     if (!r.ok) throw new Error(d.error || r.statusText);
     out.replaceChildren(render(d));
   } catch (e) { out.replaceChildren(el("p", "err", String(e.message || e))); }
+  out.removeAttribute("aria-busy");
   $("go").disabled = false;
 }
 function render(d) {
   const root = el("div"), card = el("div", "card"), head = el("div", "head");
   const color = d.score >= 75 ? "var(--ok)" : d.score >= 50 ? "var(--warn)" : "var(--bad)";
-  const s = el("div", "score", String(d.score)); s.style.color = color;
-  const side = el("div"); side.append(el("span", "badge " + d.verdict, d.verdict.replace("-", " ")), el("div", "grade", "Grade " + d.grade + " / 100 points"));
+  const s = el("div", "score", String(d.score)); s.style.color = color; s.setAttribute("aria-label", "Score " + d.score + " out of 100");
+  const side = el("div"); side.append(el("span", "badge " + d.verdict, d.verdict.replace("-", " ")), el("div", "grade", "out of 100, grade " + d.grade));
   head.append(s, side); card.append(head, el("p", "", d.summary)); root.append(card);
   const list = el("div", "card");
   for (const f of d.findings) { const row = el("div", "f " + f.severity); row.append(el("b", "", f.title), el("span", "", f.detail)); list.append(row); }
