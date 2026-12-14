@@ -14,6 +14,14 @@ export async function checkKnownAssets({ asset }: Context): Promise<Finding[]> {
     }];
   }
 
+  if (asset.code.toUpperCase() === "XLM") {
+    return [{
+      id: "known.fake_native", severity: "critical", points: 80,
+      title: "Fake XLM: a credit asset named XLM",
+      detail: "Real XLM is the native asset and has no issuer. Any token called XLM with an issuer is a counterfeit.",
+    }];
+  }
+
   const sameCode = KNOWN_ASSETS.find((k) => k.code.toLowerCase() === asset.code.toLowerCase());
   if (sameCode) {
     const exactCase = sameCode.code === asset.code;
