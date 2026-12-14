@@ -4,3 +4,4 @@ dist/
 *.key
 .testnet-keys.json
 data/used-payments.json
+data/

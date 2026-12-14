@@ -25,6 +25,21 @@ describe("impersonation", () => {
   it("treats a credit asset named XLM as counterfeit native", async () => {
     expect(ids(await run("XLM", ISSUER, { account: account(), asset: null }))).toContain("known.fake_native");
   });
+  it("brand impersonation: PAYPAL, MICROSOFT, TETHER from a random issuer are never legit", async () => {
+    for (const code of ["PAYPAL", "MICROSOFT", "TETHER", "paypal", "APPLE"]) {
+      const r = await run(code, ISSUER, { account: account({ home_domain: "example.com" }), firstOpAt: "2019-01-01T00:00:00Z", asset: { accounts: { authorized: 50000 }, num_liquidity_pools: 50 }, path: 100 });
+      expect(ids(r), code).toContain("known.brand_impersonation");
+      expect(r.verdict, code).not.toBe("likely-legit");
+      expect(r.score, code).toBeLessThanOrEqual(40);
+    }
+    const t = await run("TETHER", ISSUER, { account: account(), asset: null });
+    expect(t.verdict).toBe("likely-scam");
+  });
+  it("does not flag registered assets or ordinary codes as brand impersonation", async () => {
+    expect(ids(await run("FOO", ISSUER, { account: account(), asset: null }))).not.toContain("known.brand_impersonation");
+    const r = await run("USDC", CIRCLE, { account: account({ home_domain: "circle.com" }), asset: { accounts: { authorized: 2_000_000 } }, path: 800 });
+    expect(ids(r)).not.toContain("known.brand_impersonation");
+  });
   it("recognizes the official issuer", async () => {
     const r = await run("USDC", CIRCLE, { account: account({ home_domain: "circle.com", flags: { auth_revocable: true } }), firstOpAt: "2019-01-01T00:00:00Z", asset: { accounts: { authorized: 2_000_000 }, num_liquidity_pools: 900 }, path: 800 });
     expect(ids(r)).toContain("known.official");

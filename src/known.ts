@@ -57,3 +57,22 @@ export function levenshtein(a: string, b: string): number {
       dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
   return dp[a.length][b.length];
 }
+
+/**
+ * Famous off-chain brands and tickers that have NO registered issuer on Stellar. A credit asset with one of these
+ * codes from an unregistered issuer is a classic impersonation, so it must never score as legit.
+ * "critical" = unambiguous brand / stablecoin name (counted as a scam); "high" = a common word that a legitimate
+ * unrelated project could also use, so it caps the verdict at high-risk instead of scam.
+ */
+export const BRAND_IMPERSONATION: { code: string; brand: string; severity: "critical" | "high" }[] = [
+  ...["PAYPAL", "MICROSOFT", "GOOGLE", "TETHER", "BINANCE", "MASTERCARD", "NVIDIA", "COINBASE", "OPENAI", "SAMSUNG", "WALMART", "BLACKROCK", "ALIPAY", "WECHAT", "ALIBABA", "NETFLIX", "SPOTIFY", "USDT", "BUSD", "BNB", "FACEBOOK", "TWITTER", "INSTAGRAM", "TIKTOK", "WESTERNUNION", "MONEYGRAM", "JPMORGAN", "GOLDMANSACHS", "ROBINHOOD", "KRAKEN"]
+    .map((code) => ({ code, brand: code, severity: "critical" as const })),
+  ...["APPLE", "AMAZON", "META", "VISA", "TESLA", "UBER", "SHELL", "NIKE", "DISNEY", "INTEL", "ORACLE", "STRIPE", "SQUARE"]
+    .map((code) => ({ code, brand: code, severity: "high" as const })),
+];
+
+export function findBrand(code: string) {
+  const c = code.toLowerCase();
+  const n = normalizeCode(code);
+  return BRAND_IMPERSONATION.find((b) => b.code.toLowerCase() === c || (b.code.length >= 6 && normalizeCode(b.code) === n));
+}

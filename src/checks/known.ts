@@ -1,4 +1,4 @@
-import { KNOWN_ASSETS, hasMultipleIssuers, levenshtein, normalizeCode } from "../known.js";
+import { KNOWN_ASSETS, findBrand, hasMultipleIssuers, levenshtein, normalizeCode } from "../known.js";
 import type { Context, Finding } from "../types.js";
 
 /** Impersonation checks: exact official match, same code / other issuer, look-alike codes, vanity issuers. */
@@ -32,6 +32,14 @@ export async function checkKnownAssets({ asset }: Context): Promise<Finding[]> {
       title: `Impersonates ${sameCode.name}`,
       detail: `The code ${exactCase ? asset.code : `${asset.code} (case-folded ${sameCode.code})`} belongs to the real asset issued by ${sameCode.issuer} (${sameCode.domain}), but this asset has a different issuer. Anyone can issue a token with any code on Stellar.`,
       evidence: { officialIssuer: sameCode.issuer, officialDomain: sameCode.domain, ...(shared ? { registeredIssuers: others.map((o) => o.issuer) } : {}) },
+    });
+  } else if (findBrand(asset.code)) {
+    const b = findBrand(asset.code)!;
+    out.push({
+      id: "known.brand_impersonation", severity: b.severity, points: b.severity === "critical" ? 80 : 75,
+      title: `Uses the name of ${b.brand}, a famous brand with no registered Stellar issuer`,
+      detail: `The code "${asset.code}" is the name of a well-known company or token (${b.brand}). It is not in the registry of verified Stellar issuers, and anyone can mint a token with any code, so this is treated as an impersonation attempt rather than a legitimate asset.`,
+      evidence: { brand: b.brand },
     });
   } else {
     const norm = normalizeCode(asset.code);
