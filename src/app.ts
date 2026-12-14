@@ -17,6 +17,8 @@ export interface AppOptions {
   scout?: (asset: AssetRef) => Promise<Report>;
   freeLimitPerMinute?: number;
   paidLimitPerMinute?: number;
+  /** Optional on-chain recorder (see registry.ts). Called after a paid report is issued; failures never affect the response. */
+  registry?: { contractId: string; record: (report: Report) => Promise<string> } | null;
 }
 
 const json = (res: ServerResponse, code: number, body: unknown) => {
@@ -78,7 +80,8 @@ export function createApp(opts: AppOptions): Server {
     used.save();
     const report = await scoutFn(asset);
     res.setHeader("x-payment-response", Buffer.from(JSON.stringify({ success: true, txHash: v.txHash, network: `stellar-${cfg.network}` })).toString("base64"));
-    return json(res, 200, { report, attestation: attest(report, signer), payment: { txHash: v.txHash, network: `stellar-${cfg.network}` } });
+    if (opts.registry) opts.registry.record(report).then((h) => console.log(`[registry] recorded on-chain: ${h}`), (e) => console.error("[registry] record failed:", e instanceof Error ? e.message : e));
+    return json(res, 200, { report, attestation: attest(report, signer), ...(opts.registry ? { registry: { contractId: opts.registry.contractId, status: "submitted" } } : {}), payment: { txHash: v.txHash, network: `stellar-${cfg.network}` } });
   }
 
   return createServer((req, res) => handle(req, res).catch((e) => { console.error(e); if (!res.headersSent) json(res, 500, { error: "internal error" }); else res.end(); }));

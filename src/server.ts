@@ -5,6 +5,7 @@ import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { createApp, readIndex } from "./app.js";
 import { Horizon, HORIZON_URLS } from "./horizon.js";
 import { UsedStore } from "./store.js";
+import { recordOnChain, registryConfigFromEnv } from "./registry.js";
 import type { X402Config } from "./x402.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -25,5 +26,8 @@ if (payTo) {
 const used = new UsedStore(join(root, "data", "used-payments.json"));
 const signer = env.ATTESTATION_SECRET ? Keypair.fromSecret(env.ATTESTATION_SECRET) : Keypair.random();
 
-createApp({ x402: cfg, signer, paymentHorizon: new Horizon(HORIZON_URLS[network]), used, indexHtml: readIndex(root) })
+const regCfg = registryConfigFromEnv(env);
+const registry = regCfg ? { contractId: regCfg.contractId, record: (r: import("./types.js").Report) => recordOnChain(regCfg, signer, r) } : null;
+
+createApp({ x402: cfg, signer, registry, paymentHorizon: new Horizon(HORIZON_URLS[network]), used, indexHtml: readIndex(root) })
   .listen(PORT, () => console.log(`Token Scout on http://localhost:${PORT}  (${cfg ? `payments: stellar-${network} -> ${cfg.payTo}` : "free mode, no payments"})`));

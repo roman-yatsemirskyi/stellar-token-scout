@@ -114,6 +114,23 @@ describe("HTTP server: paid x402 route", () => {
     expect((await replay.json()).error).toBe("payment already used");
   });
 
+  it("records the paid report hash via the optional registry, and a registry failure does not break the response", async () => {
+    for (const fail of [false, true]) {
+      let memo = "";
+      const recorded: any[] = [];
+      const horizon = { getOrNull: async () => ({ successful: true, memo_type: "hash", source_account: PAYER, memo: Buffer.from(memo, "hex").toString("base64") }), get: paidHorizon("").get } as unknown as Horizon;
+      const registry = { contractId: "CTEST", record: async (r: any) => { recorded.push(r); if (fail) throw new Error("rpc down"); return "h"; } };
+      const { base } = await start({ paymentHorizon: horizon, registry });
+      const url = `${base}/api/v1/check?asset=${ASSET}&payer=${PAYER}`;
+      const req = (await (await fetch(url)).json()).accepts[0];
+      memo = req.memo;
+      const ok = await fetch(url, { headers: xpay({ txHash: HASH, expiresAt: req.expiresAt, nonce: req.nonce }) });
+      expect(ok.status).toBe(200);
+      expect((await ok.json()).registry).toEqual({ contractId: "CTEST", status: "submitted" });
+      expect(recorded).toHaveLength(1);
+    }
+  });
+
   it("two parallel requests with the same txHash: exactly one gets the report", async () => {
     let memo = "";
     const horizon = { getOrNull: async () => { await new Promise((r) => setTimeout(r, 30)); return { successful: true, memo_type: "hash", source_account: PAYER, memo: Buffer.from(memo, "hex").toString("base64") }; }, get: paidHorizon("").get } as unknown as Horizon;
