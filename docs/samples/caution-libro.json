@@ -1,0 +1,76 @@
+{
+  "asset": {
+    "code": "LIBRO",
+    "issuer": "GBVYKIM4QGW7NK3Q5S76GWMZMLAWYB6FB43JQ4J7ZOXHAA3LEZZGYHSD"
+  },
+  "network": "public",
+  "checkedAt": "2026-12-14T22:28:01.252Z",
+  "score": 66,
+  "grade": "C",
+  "verdict": "caution",
+  "summary": "Mixed signals; verify the issuer yourself before holding meaningful value. Main concerns: Only 6 holder(s); stellar.toml at librequidity.org could not be fetched; Top holder owns 62% of supply.",
+  "findings": [
+    {
+      "id": "market.holders",
+      "severity": "high",
+      "points": 25,
+      "title": "Only 6 holder(s)",
+      "detail": "A handful of accounts hold this asset, so a price is meaningless.",
+      "evidence": {
+        "holders": 6
+      }
+    },
+    {
+      "id": "toml.unreachable",
+      "severity": "medium",
+      "points": 12,
+      "title": "stellar.toml at librequidity.org could not be fetched",
+      "detail": "https://librequidity.org/.well-known/stellar.toml: Invalid TOML document: illegal character in key. The declared domain does not confirm the asset.",
+      "evidence": {
+        "domain": "librequidity.org",
+        "reason": "Invalid TOML document: illegal character in key"
+      }
+    },
+    {
+      "id": "market.concentration",
+      "severity": "medium",
+      "points": 10,
+      "title": "Top holder owns 62% of supply",
+      "detail": "Highly concentrated supply.",
+      "evidence": {
+        "topShare": 0.6191162900335673
+      }
+    },
+    {
+      "id": "issuer.single_signer",
+      "severity": "info",
+      "points": 0,
+      "title": "Issuer is controlled by a single key",
+      "detail": "One key can mint unlimited supply and change flags. Normal for small projects, but concentrates trust."
+    },
+    {
+      "id": "issuer.age",
+      "severity": "positive",
+      "points": -5,
+      "title": "Issuer account is 1+ year(s) old",
+      "detail": "Long-lived issuer account.",
+      "evidence": {
+        "createdAt": "2025-11-24T16:07:05Z",
+        "ageDays": 385
+      }
+    },
+    {
+      "id": "market.exit",
+      "severity": "positive",
+      "points": -8,
+      "title": "Can sell 100 LIBRO for ~0.09 XLM",
+      "detail": "A real payment path to XLM exists through the order book and/or AMM pools.",
+      "evidence": {
+        "testAmount": 100,
+        "xlmOut": 0.0856708,
+        "liquidityPools": 27
+      }
+    }
+  ],
+  "unverified": []
+}

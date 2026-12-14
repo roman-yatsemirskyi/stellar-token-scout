@@ -1,0 +1,16 @@
+LIBRO:GBVYKIM4QGW7NK3Q5S76GWMZMLAWYB6FB43JQ4J7ZOXHAA3LEZZGYHSD  (public)
+Score 66/100  Grade C  Verdict: CAUTION
+Mixed signals; verify the issuer yourself before holding meaningful value. Main concerns: Only 6 holder(s); stellar.toml at librequidity.org could not be fetched; Top holder owns 62% of supply.
+
+[HIGH]     Only 6 holder(s)  (-25)
+           A handful of accounts hold this asset, so a price is meaningless.
+[MEDIUM]   stellar.toml at librequidity.org could not be fetched  (-12)
+           https://librequidity.org/.well-known/stellar.toml: Invalid TOML document: illegal character in key. The declared domain does not confirm the asset.
+[MEDIUM]   Top holder owns 62% of supply  (-10)
+           Highly concentrated supply.
+[INFO]     Issuer is controlled by a single key
+           One key can mint unlimited supply and change flags. Normal for small projects, but concentrates trust.
+[OK]       Issuer account is 1+ year(s) old  (+5)
+           Long-lived issuer account.
+[OK]       Can sell 100 LIBRO for ~0.09 XLM  (+8)
+           A real payment path to XLM exists through the order book and/or AMM pools.
