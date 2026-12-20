@@ -63,6 +63,15 @@ describe("HTTP server: free mode", () => {
     expect((await r.json()).error).toMatch(/Missing the issuer.*colon/i);
     expect((await fetch(`${base}/nope`)).status).toBe(404);
   });
+  it("uses the forwarded https scheme in the x402 resource only when trustProxy is on", async () => {
+    const resourceOf = async (base: string) => {
+      const r = await fetch(`${base}/api/v1/check?asset=${ASSET}&payer=${PAYER}`, { headers: { "x-forwarded-proto": "https" } });
+      expect(r.status).toBe(402);
+      return (await r.json()).accepts[0].resource as string;
+    };
+    expect(await resourceOf((await start({ trustProxy: true })).base)).toMatch(/^https:\/\//);
+    expect(await resourceOf((await start()).base)).toMatch(/^http:\/\//);
+  });
   it("rate limits free checks (429)", async () => {
     const { base } = await start({ freeLimitPerMinute: 3 });
     const codes: number[] = [];

@@ -17,6 +17,8 @@ export interface AppOptions {
   scout?: (asset: AssetRef) => Promise<Report>;
   freeLimitPerMinute?: number;
   paidLimitPerMinute?: number;
+  /** Trust X-Forwarded-Proto from a TLS-terminating reverse proxy (set TRUST_PROXY=1 on Render etc.). */
+  trustProxy?: boolean;
   /** Optional on-chain recorder (see registry.ts). Called after a paid report is issued; failures never affect the response. */
   registry?: { contractId: string; record: (report: Report) => Promise<string> } | null;
 }
@@ -34,7 +36,11 @@ export function createApp(opts: AppOptions): Server {
   const paidMax = opts.paidLimitPerMinute ?? 60;
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
-    const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+    // Behind a TLS-terminating proxy (Render, Fly, etc.) the socket is plain HTTP; trust the
+    // forwarded scheme only when TRUST_PROXY=1 so the x402 resource URL matches what the client used.
+    const fwd = String(req.headers["x-forwarded-proto"] ?? "").split(",")[0].trim();
+    const scheme = opts.trustProxy && (fwd === "https" || fwd === "http") ? fwd : "http";
+    const url = new URL(req.url ?? "/", `${scheme}://${req.headers.host ?? "localhost"}`);
     const ip = req.socket.remoteAddress ?? "?";
     if (req.method === "OPTIONS") return json(res, 204, {});
     if (url.pathname === "/" || url.pathname === "/index.html") {

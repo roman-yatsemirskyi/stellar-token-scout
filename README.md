@@ -6,6 +6,8 @@ Anyone can issue a token called `USDC` on Stellar. Token Scout takes a `CODE:ISS
 
 Built for **Stellar Hacks: Full Orbit**.
 
+**Live demo:** <https://stellar-token-scout.onrender.com> (web UI, free check, and the paid x402 agent endpoint on testnet: `GET /api/v1/check`). It runs on a free instance, so the first request after a quiet period can take up to about a minute while it wakes up.
+
 ![Fake USDC flagged as a scam](docs/screenshots/fake-usdc.png)
 
 ## Quick start
