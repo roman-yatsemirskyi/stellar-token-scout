@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stellar Token Scout</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2214%22 fill=%22%233f5fe0%22/%3E%3Cpath d=%22M10 16l4 4 8-9%22 stroke=%22%23fff%22 stroke-width=%223%22 fill=%22none%22/%3E%3C/svg%3E">
 <style>
   :root { --bg:#0b1020; --card:#141b34; --ink:#e8ecf8; --mute:#93a0c4; --line:#232c4f; --ok:#34d399; --warn:#fbbf24; --bad:#f87171; --crit:#ef4444; }
   * { box-sizing: border-box; }
@@ -26,7 +27,7 @@
   .legend summary { cursor:pointer; color:#9bb0ff; }
   .err { color: #ff9b9b; } small { color: var(--mute); } a { color:#9bb0ff; }
   .f b, .f span, .sub, code, #out p { overflow-wrap:anywhere; }
-  .tag { display:inline-block; font-size:11px; font-weight:700; letter-spacing:.04em; padding:1px 6px; border-radius:4px; margin-right:6px; vertical-align:2px; background:var(--line); color:var(--ink); }
+  .tag, .f span.tag { display:inline-block; color:#fff; font-size:11px; font-weight:700; letter-spacing:.04em; padding:1px 6px; border-radius:4px; margin-right:6px; vertical-align:2px; background:var(--line); color:var(--ink); }
   .tag.critical,.tag.high { background:#5a1d1d; } .tag.medium { background:#4d3d10; } .tag.positive { background:#0f3d2e; }
   @media (max-width: 560px) { form { flex-direction:column; } #go { align-self:stretch !important; } h1 { font-size:24px; } .score { font-size:44px; } }
 </style>
@@ -52,7 +53,8 @@
       <tr><td>0 to 29</td><td>F</td></tr>
     </table>
     <p>Verdict: <b>likely legit</b> at 75 and above, <b>caution</b> 50 to 74, <b>high risk</b> 25 to 49, <b>likely scam</b> below 25 or with any critical finding.</p>
-    <p>Findings marked <i>Could not verify</i> are checks that failed to run (network error, unreachable site). They are never counted as clean and never as a scam signal.</p>
+    <p>Findings marked <i>Could not verify</i> are checks that failed to run (network error, unreachable site). They are never counted as a scam signal, and an asset with a failed check is capped at 69 (caution): it is never rated likely legit on incomplete evidence.</p>
+    <p><b>Terms.</b> <i>Issuer</i>: the account that creates the asset; anyone can issue a token with any code, so the issuer is what tells a real USDC from a fake. <i>Clawback</i>: the issuer can take the tokens back from your wallet. <i>Authorization required / revocable</i>: the issuer must approve holders and can freeze them. <i>stellar.toml (SEP-1)</i>: a file on the issuer's website that names the asset and the company behind it. <i>Horizon</i>: the public Stellar API the checks read from. <i>Exit</i>: whether the DEX can actually pay you XLM for the asset.</p>
   </details>
   <p><small>Heuristic due-diligence aid, not financial advice. For AI agents: an MCP server (<code>src/mcp.ts</code>), a pre-sign transaction guard (<code>POST /api/free/guard</code>), and signed reports paid over standard x402 on Stellar (<code>GET /api/x402/check</code>). <a href="https://github.com/roman-yatsemirskyi/stellar-token-scout">Source and docs</a>.</small></p>
 </main>
@@ -78,12 +80,12 @@ async function run() {
   const slow = setTimeout(() => { msg.textContent = "Still working: the free demo server may be waking up, which can take up to a minute. Please keep this page open."; }, 5000);
   try {
     let r;
-    try { r = await fetch("/api/free/check?asset=" + encodeURIComponent(asset)); }
-    catch { throw new Error("Could not reach the Token Scout server. Check your internet connection and try again."); }
+    try { r = await fetch("/api/free/check?asset=" + encodeURIComponent(asset), { signal: AbortSignal.timeout(90000) }); }
+    catch (x) { throw new Error(x && x.name === "TimeoutError" ? "The check took longer than 90 seconds. The Stellar network APIs may be slow; please try again." : "Could not reach the Token Scout server. Check your internet connection and try again."); }
     const d = await r.json().catch(() => ({ error: "The server returned an unexpected answer (HTTP " + r.status + "). Please try again in a minute." }));
     if (!r.ok) throw new Error(d.error || "Request failed (HTTP " + r.status + ")");
     out.replaceChildren(render(d));
-  } catch (e) { out.replaceChildren(el("p", "err", String(e.message || e))); }
+  } catch (e) { const p = el("p", "err", String(e.message || e)); p.setAttribute("role", "alert"); out.replaceChildren(p); }
   clearTimeout(slow);
   out.removeAttribute("aria-busy");
   $("go").disabled = false;

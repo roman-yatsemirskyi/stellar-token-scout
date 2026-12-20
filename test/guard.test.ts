@@ -57,6 +57,55 @@ describe("pre-sign guard", () => {
     expect(r.summary).toMatch(/could not be checked/);
   });
 
+  it("never says 'allow' for a Soroban call; token approve/transfer is a warning naming contract and function", async () => {
+    const contract = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
+    const approve = await guardTransaction(build(Operation.invokeContractFunction({ contract, function: "approve", args: [] })), { scout });
+    expect(approve.decision).toBe("warn");
+    expect(approve.summary).toMatch(new RegExp(`approve\\(\\) on Soroban contract ${contract}`));
+    const other = await guardTransaction(build(Operation.invokeContractFunction({ contract, function: "swap", args: [] })), { scout });
+    expect(other.decision).toBe("review");
+    expect(other.summary).toMatch(/does not read what the contract does/);
+  });
+
+  it("operations the guard does not analyse are 'review' (liquidity pools, trustline flags, sponsorship)", async () => {
+    const pool = "a".repeat(64);
+    for (const op of [
+      Operation.liquidityPoolWithdraw({ liquidityPoolId: pool, amount: "1", minAmountA: "0", minAmountB: "0" }),
+      Operation.setTrustLineFlags({ trustor: attacker, asset: new Asset("USDC", REAL), flags: { authorized: false } }),
+      Operation.beginSponsoringFutureReserves({ sponsoredId: attacker }),
+    ]) {
+      const r = await guardTransaction(build(op), { scout });
+      expect(r.decision, String(op)).toBe("review");
+      expect(r.summary).toMatch(/not analysed by the guard/);
+    }
+  });
+
+  it("warns on threshold changes and on removing a signer", async () => {
+    const th = await guardTransaction(build(Operation.setOptions({ highThreshold: 255 })), { scout });
+    expect(th.decision).toBe("warn");
+    expect(th.summary).toMatch(/signature thresholds/);
+    const rm = await guardTransaction(build(Operation.setOptions({ signer: { ed25519PublicKey: attacker, weight: 0 } })), { scout });
+    expect(rm.decision).toBe("warn");
+    expect(rm.summary).toMatch(/Removes a signer/);
+  });
+
+  it("a counterfeit hidden behind 20 clean assets still makes the transaction 'review' at least", async () => {
+    const ops = Array.from({ length: 20 }, (_, k) => Operation.changeTrust({ asset: new Asset(`T${k}`, REAL) }));
+    ops.push(Operation.changeTrust({ asset: new Asset("USDC", FAKE) }));
+    const r = await guardTransaction(build(...ops), { scout });
+    expect(r.assets).toHaveLength(20);
+    expect(r.decision).toBe("review");
+    expect(r.summary).toMatch(/first 20 of 21 assets/);
+  });
+
+  it("reads a fee-bump envelope (the inner transaction is checked)", async () => {
+    const kp = Keypair.random();
+    const inner = TransactionBuilder.fromXDR(build(Operation.setOptions({ signer: { ed25519PublicKey: attacker, weight: 1 } })), Networks.PUBLIC) as any;
+    const bump = TransactionBuilder.buildFeeBumpTransaction(kp, "200", inner, Networks.PUBLIC).toXDR();
+    const r = await guardTransaction(bump, { scout });
+    expect(r.decision).toBe("block");
+  });
+
   it("rejects input that is not a transaction", async () => {
     await expect(guardTransaction("hello", { scout })).rejects.toThrow(/Not a valid Stellar transaction/);
   });

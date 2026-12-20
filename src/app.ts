@@ -7,6 +7,7 @@ import { RateLimiter, type UsedLike } from "./store.js";
 import type { AssetRef, Report } from "./types.js";
 import { guardTransaction } from "./guard.js";
 import { ROUTE as STD_ROUTE, requestContext, type createStdX402 } from "./x402std.js";
+import { verifyReport, type VerifyOptions } from "./verify.js";
 import { attest, claimPayment, decodePaymentHeader, requirements, type X402Config } from "./x402.js";
 
 export interface AppOptions {
@@ -25,6 +26,10 @@ export interface AppOptions {
   x402std?: ReturnType<typeof createStdX402> | null;
   /** Optional on-chain recorder (see registry.ts). Called after a paid report is issued; failures never affect the response. */
   registry?: { contractId: string; record: (report: Report) => Promise<string> } | null;
+  /** Public report verification (POST /api/verify). Defaults to trusting only this server's signing key, no on-chain lookup. */
+  verify?: Partial<VerifyOptions>;
+  /** HTML of the /verify page. */
+  verifyHtml?: string | (() => string);
 }
 
 const json = (res: ServerResponse, code: number, body: unknown, extra: Record<string, string> = {}) => {
@@ -66,6 +71,23 @@ export function createApp(opts: AppOptions): Server {
     if (url.pathname === "/" || url.pathname === "/index.html") {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       return res.end(typeof opts.indexHtml === "function" ? opts.indexHtml() : opts.indexHtml);
+    }
+    if (url.pathname === "/verify" && opts.verifyHtml) {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      return res.end(typeof opts.verifyHtml === "function" ? opts.verifyHtml() : opts.verifyHtml);
+    }
+    if (url.pathname === "/api/verify") {
+      if (req.method !== "POST") return json(res, 405, { error: "POST the JSON returned by the paid route: {\"report\": {...}, \"attestation\": {...}}" }, { allow: "POST" });
+      if (limiter.limited(`free:${ip}`, freeMax)) return json(res, 429, { error: `Rate limit: ${freeMax} checks per minute. Try again in a minute.` }, { "retry-after": "60" });
+      let body: unknown;
+      try { body = JSON.parse(await readBody(req, 256 * 1024)); }
+      catch (e) {
+        if (e instanceof Error && e.message.startsWith("Body too large")) return json(res, 413, { error: e.message }, { connection: "close" });
+        return json(res, 400, { error: "Body must be the JSON returned by the paid route" });
+      }
+      const vo: VerifyOptions = { trusted: opts.verify?.trusted ?? [signer.publicKey()], lookup: opts.verify?.lookup, contractId: opts.verify?.contractId };
+      try { return json(res, 200, await verifyReport(body as never, vo)); }
+      catch (e) { return json(res, 400, { error: e instanceof Error ? e.message : String(e) }); }
     }
     if (url.pathname === "/api/health") {
       return json(res, 200, {
@@ -170,3 +192,4 @@ function readBody(req: IncomingMessage, max: number): Promise<string> {
 }
 
 export const readIndex = (root: string) => () => readFileSync(`${root}/public/index.html`, "utf8");
+export const readVerify = (root: string) => () => readFileSync(`${root}/public/verify.html`, "utf8");

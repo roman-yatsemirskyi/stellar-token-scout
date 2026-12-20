@@ -84,7 +84,15 @@ export async function scout(asset: AssetRef, opts: ScoutOptions = {}): Promise<R
 
   const official = KNOWN_ASSETS.some((k) => k.issuer === asset.issuer);
   if (!official && isListedClean(dir)) reweighForIdentifiedIssuer(findings, dir!);
+  if (official) {
+    const name = KNOWN_ASSETS.find((k) => k.issuer === asset.issuer)?.name ?? "a registered issuer";
+    for (const f of findings) if (PERMISSION_FLAGS.has(f.id) && f.points > 0) {
+      f.severity = "info"; f.points = 0;
+      f.detail += ` Shown for information: this is the registered issuer (${name}), which uses this control for regulatory compliance.`;
+    }
+  }
   capThinMarket(findings, official);
+  capIncomplete(findings, unverified, official);
 
   findings.sort((a, b) => b.points - a.points);
   const score = computeScore(findings);
@@ -129,11 +137,33 @@ function capThinMarket(findings: Finding[], official: boolean): void {
   if (!(holders < 100)) return;
   const score = computeScore(findings);
   if (score <= THIN_CAP) return;
+  const raw = rawScore(findings);
   findings.push({
-    id: "market.thin_cap", severity: "medium", points: score - THIN_CAP,
+    id: "market.thin_cap", severity: "medium", points: raw - THIN_CAP,
     title: `Score capped at ${THIN_CAP}: only ${holders} holder(s)${top >= 0.5 ? `, top wallet ${(top * 100).toFixed(0)}%` : ""}`,
     detail: "With under 100 holders, metadata such as a stellar.toml or an old issuer account is cheap to set up, so the asset cannot be rated likely legit until real adoption exists.",
     evidence: { holders, topShare: top || undefined, cap: THIN_CAP },
   });
 }
 const THIN_CAP = 69;
+
+/**
+ * A check that could not run must never let an asset look clean: the missing check may be the one that
+ * would have caught it (e.g. a scam tag in the Stellar Expert directory). Registry assets are exempt because
+ * their identity is already proven by the pinned issuer.
+ */
+function capIncomplete(findings: Finding[], unverified: string[], official: boolean): void {
+  if (official || unverified.length === 0) return;
+  if (computeScore(findings) <= INCOMPLETE_CAP) return;
+  const names = unverified.map((u) => u.split(":")[0]);
+  findings.push({
+    id: "verification.incomplete", severity: "medium", points: rawScore(findings) - INCOMPLETE_CAP,
+    title: `Score capped at ${INCOMPLETE_CAP}: ${unverified.length} check(s) could not run (${names.join(", ")})`,
+    detail: "Part of the evidence was unavailable at check time, so the asset cannot be rated likely legit. Run the check again later.",
+    evidence: { unverified, cap: INCOMPLETE_CAP },
+  });
+}
+const INCOMPLETE_CAP = 69;
+
+/** Score before clamping to 0..100, so a cap deduction lands exactly on the cap even when bonuses exceed 100. */
+const rawScore = (findings: Finding[]) => 100 - findings.reduce((t, f) => t + f.points, 0);

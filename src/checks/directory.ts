@@ -9,9 +9,16 @@ export const BAD_TAGS = ["malicious", "unsafe"] as const;
 export const directoryUrl = (issuer: string) => `https://api.stellar.expert/explorer/directory/${issuer}`;
 
 /** Default lookup: null when the account is not in the directory (HTTP 404); throws on network/other errors. */
-export async function fetchDirectory(issuer: string, fetchImpl: typeof fetch = fetch): Promise<DirectoryEntry | null> {
-  const res = await fetchImpl(directoryUrl(issuer), { headers: { accept: "application/json" }, signal: AbortSignal.timeout(8_000) });
+export async function fetchDirectory(issuer: string, fetchImpl: typeof fetch = fetch, retries = 1): Promise<DirectoryEntry | null> {
+  let res: Response;
+  try {
+    res = await fetchImpl(directoryUrl(issuer), { headers: { accept: "application/json" }, signal: AbortSignal.timeout(8_000) });
+  } catch (e) {
+    if (retries > 0) return fetchDirectory(issuer, fetchImpl, retries - 1);
+    throw e;
+  }
   if (res.status === 404) return null;
+  if (!res.ok && retries > 0 && (res.status >= 500 || res.status === 429)) return fetchDirectory(issuer, fetchImpl, retries - 1);
   if (!res.ok) throw new Error(`Stellar Expert directory HTTP ${res.status}`);
   const d = (await res.json()) as DirectoryEntry;
   return d && typeof d === "object" && d.address === issuer ? d : null;

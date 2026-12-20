@@ -62,6 +62,38 @@ describe("Stellar Expert directory", () => {
       directory: async () => { throw new Error("Stellar Expert directory HTTP 503"); },
     });
     expect(r.unverified.join(" ")).toMatch(/stellar-expert-directory: .*503/);
+    expect(r.verdict).not.toBe("likely-legit");
+    expect(r.score).toBeLessThanOrEqual(69);
+  });
+
+  it("eDESCRIPT during a directory outage is not rated likely-legit (capped at 69)", async () => {
+    const fake = { account: account({ home_domain: "example.com" }), firstOpAt: old, asset: { accounts: { authorized: 50_000 }, num_liquidity_pools: 5 }, path: 500 };
+    const healthy = await run("eDESCRIPT", fake, null);
+    expect(healthy.verdict).toBe("likely-legit"); // on-chain signals alone look clean: the directory is what catches it
+    const down = await scout({ code: "eDESCRIPT", issuer: ISSUER }, {
+      horizon: fakeHorizon(fake), fetchToml: tomlFail(), now: () => NOW,
+      directory: async () => { throw new Error("timeout"); },
+    });
+    expect(down.score).toBe(69);
+    expect(down.verdict).toBe("caution");
+  });
+
+  it("clawback on a registered issuer is shown as information, not as a high-risk finding", async () => {
+    const USDC = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+    const r = await scout({ code: "USDC", issuer: USDC }, {
+      horizon: fakeHorizon({ account: account({ flags: { auth_clawback_enabled: true } }), firstOpAt: old, asset: { accounts: { authorized: 50_000 } }, path: 500 }),
+      fetchToml: tomlFail(), now: () => NOW, directory: dir(null),
+    });
+    const f = find(r, "issuer.clawback")!;
+    expect(f.severity).toBe("info");
+    expect(f.points).toBe(0);
+  });
+
+  it("fetchDirectory retries once on a 5xx or a network error", async () => {
+    let n = 0;
+    const flaky = (async () => { n++; if (n === 1) return new Response("", { status: 503 }); return new Response(JSON.stringify({ address: ISSUER, name: "X" }), { status: 200 }); }) as unknown as typeof fetch;
+    expect(await fetchDirectory(ISSUER, flaky)).toMatchObject({ name: "X" });
+    expect(n).toBe(2);
   });
 
   it("fetchDirectory: 404 means not listed, other errors throw, foreign addresses are ignored", async () => {

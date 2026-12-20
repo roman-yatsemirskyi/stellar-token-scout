@@ -35,3 +35,8 @@ console.log(`HTTP ${res.status}. Settled on-chain: ${settled?.transaction ?? bod
 console.log(`https://stellar.expert/explorer/testnet/tx/${settled?.transaction ?? body.payment?.transaction}`);
 console.log(`Report: ${body.report.asset.code} score ${body.report.score}/100, verdict ${body.report.verdict}`);
 console.log(`Attestation signature valid: ${verifyAttestation(body.report, body.attestation)} (signer ${body.attestation.publicKey})`);
+if (process.env.SAVE_REPORT) {
+  const { writeFileSync } = await import("node:fs");
+  writeFileSync(process.env.SAVE_REPORT, JSON.stringify(body, null, 2));
+  console.log(`Saved the paid response to ${process.env.SAVE_REPORT}; paste it into ${base}/verify to check it independently.`);
+}
