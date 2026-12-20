@@ -1,0 +1,89 @@
+{
+  "report": {
+    "asset": {
+      "code": "eDESCRIPT",
+      "issuer": "GA23SBSDNHVGAFHMPJJ4AD34VNQVHRK265PVQI5LOWXF7567NYHAOTFJ"
+    },
+    "network": "public",
+    "checkedAt": "2026-12-20T22:56:24.561Z",
+    "score": 10,
+    "grade": "F",
+    "verdict": "likely-scam",
+    "summary": "Strong scam indicators; do not buy or accept this asset. Main concerns: Issuer is flagged as malicious / unsafe in the Stellar Expert directory; stellar.toml at exlm.org could not be fetched.",
+    "findings": [
+      {
+        "id": "directory.flagged",
+        "severity": "critical",
+        "points": 90,
+        "title": "Issuer is flagged as malicious / unsafe in the Stellar Expert directory",
+        "detail": "The public Stellar Expert directory lists the issuer GA23SBSDNHVGAFHMPJJ4AD34VNQVHRK265PVQI5LOWXF7567NYHAOTFJ as \"exlm-SCAM (exlm.org)\" with tags: malicious, unsafe. Accounts get these tags after scam reports.",
+        "evidence": {
+          "source": "https://api.stellar.expert/explorer/directory/GA23SBSDNHVGAFHMPJJ4AD34VNQVHRK265PVQI5LOWXF7567NYHAOTFJ",
+          "name": "exlm-SCAM",
+          "domain": "exlm.org",
+          "tags": [
+            "malicious",
+            "unsafe"
+          ]
+        }
+      },
+      {
+        "id": "toml.unreachable",
+        "severity": "medium",
+        "points": 12,
+        "title": "stellar.toml at exlm.org could not be fetched",
+        "detail": "https://exlm.org/.well-known/stellar.toml: HTTP 525. The declared domain does not confirm the asset.",
+        "evidence": {
+          "domain": "exlm.org",
+          "reason": "HTTP 525"
+        }
+      },
+      {
+        "id": "issuer.single_signer",
+        "severity": "info",
+        "points": 0,
+        "title": "Issuer is controlled by a single key",
+        "detail": "One key can mint unlimited supply and change flags. Normal for small projects, but concentrates trust."
+      },
+      {
+        "id": "issuer.age",
+        "severity": "positive",
+        "points": -5,
+        "title": "Issuer account is 1+ year(s) old",
+        "detail": "Long-lived issuer account.",
+        "evidence": {
+          "createdAt": "2025-11-11T18:17:33Z",
+          "ageDays": 404
+        }
+      },
+      {
+        "id": "market.exit",
+        "severity": "positive",
+        "points": -8,
+        "title": "Low unit price, but the market can pay out 10 XLM (100 eDESCRIPT sell for ~0.0085 XLM)",
+        "detail": "A real payment path to XLM exists through the order book and/or AMM pools.",
+        "evidence": {
+          "testAmount": 100,
+          "xlmOut": 0.0084955,
+          "liquidityPools": 2
+        }
+      }
+    ],
+    "unverified": []
+  },
+  "attestation": {
+    "alg": "ed25519",
+    "publicKey": "GBWJO4YPXNEP5W45TILH2DW3BRXAQPG2JOC2F2B7K2EJRZ2JFFYGHNG2",
+    "sha256": "74ac62eb2f5b7deca17c47ec9be838f8aeb7444ab18082300286f9022e8d061f",
+    "signature": "dFYQx7q5Ifxb/gFoibffhuiaRoOifCd2uW4aLUwJHZ+ciq95I0YHVfx0pMtrVdfTlNglJWcnGuIar5IJfrNHDQ=="
+  },
+  "registry": {
+    "contractId": "CDHNLV4WRUORJHLNJITFYX5KJY6H5EURJVCKQQ73OCJKK6GQIMZRVDON",
+    "status": "submitted"
+  },
+  "payment": {
+    "transaction": "48ab231c2b70ed8a2d5506f6a555036713e5634b9b8ce9e26f824c0c5502750c",
+    "network": "stellar:testnet",
+    "payer": "GALYC6QH7QBKGS7JGQSQ5HKYAPVQFASYHKSVPNXGJOVLDW5HX4FJBQZW"
+  }
+}

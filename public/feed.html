@@ -23,7 +23,7 @@
   code { overflow-wrap:anywhere; font-size:13px; }
   .tag { display:inline-block; font-size:11px; font-weight:700; padding:1px 6px; border-radius:4px; color:#fff; }
   .tag.flagged { background:#5a1d1d; } .tag.identified { background:#0f3d2e; } .tag.unlisted, .tag.unknown { background:#2c3560; }
-  .wrap { overflow-x:auto; }
+  .wrap { overflow-x:auto; } .nowrap { white-space:nowrap; } .muted { color:var(--mute); }
   .err { color:var(--bad); }
   @media (max-width: 560px) { h1 { font-size:24px; } .stat b { font-size:24px; } }
 </style>
@@ -59,9 +59,9 @@ const n = (x) => Number(x).toLocaleString("en-US");
       t.append(head);
       for (const f of b.top) {
         const tr = el("tr");
-        const dir = el("td"); if (f.directory) { dir.append(el("span", "tag " + f.directory.status, f.directory.status.toUpperCase()), " " + (f.directory.name || "")); }
-        const link = el("td"); const a = el("a", "", "full report"); a.href = "/?asset=" + encodeURIComponent(f.code + ":" + f.issuer); link.append(a);
-        const iss = el("td"); iss.append(el("code", "", f.issuer));
+        const dir = el("td"); if (f.directory) { dir.append(el("span", "tag " + f.directory.status, f.directory.status.toUpperCase()), " " + (f.directory.name || "")); } else dir.append(el("span", "muted", "not checked"));
+        const link = el("td", "nowrap"); const a = el("a", "", "full report"); a.href = "/?asset=" + encodeURIComponent(f.code + ":" + f.issuer); link.append(a);
+        const iss = el("td"); const c = el("code", "", f.issuer.slice(0, 6) + "\u2026" + f.issuer.slice(-6)); c.title = f.issuer; iss.append(c);
         tr.append(iss, el("td", "num", n(f.holders)), el("td", "num", n(f.claimableBalances)), dir, link);
         t.append(tr);
       }
