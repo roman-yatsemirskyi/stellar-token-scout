@@ -23,10 +23,26 @@ export interface AppOptions {
   registry?: { contractId: string; record: (report: Report) => Promise<string> } | null;
 }
 
-const json = (res: ServerResponse, code: number, body: unknown) => {
-  res.writeHead(code, { "content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "x-payment" });
+const json = (res: ServerResponse, code: number, body: unknown, extra: Record<string, string> = {}) => {
+  res.writeHead(code, { "content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "x-payment", ...extra });
   res.end(code === 204 ? undefined : JSON.stringify(body, null, 2));
 };
+
+/**
+ * The rate-limit key. Behind a reverse proxy every request arrives from the proxy's address, which would put all
+ * users in one bucket, so with trustProxy the client address comes from the proxy's headers: CF-Connecting-IP /
+ * True-Client-IP (set by Cloudflare, which fronts Render, and overwritten if a client sends them), else the first
+ * X-Forwarded-For entry. Without trustProxy those headers are ignored because any client could forge them.
+ */
+export function clientIp(req: IncomingMessage, trustProxy: boolean): string {
+  if (trustProxy) {
+    for (const h of ["cf-connecting-ip", "true-client-ip", "x-forwarded-for"]) {
+      const v = String(req.headers[h] ?? "").split(",")[0].trim();
+      if (v) return v;
+    }
+  }
+  return req.socket.remoteAddress ?? "?";
+}
 
 export function createApp(opts: AppOptions): Server {
   const { x402: cfg, signer, used } = opts;
@@ -41,7 +57,7 @@ export function createApp(opts: AppOptions): Server {
     const fwd = String(req.headers["x-forwarded-proto"] ?? "").split(",")[0].trim();
     const scheme = opts.trustProxy && (fwd === "https" || fwd === "http") ? fwd : "http";
     const url = new URL(req.url ?? "/", `${scheme}://${req.headers.host ?? "localhost"}`);
-    const ip = req.socket.remoteAddress ?? "?";
+    const ip = clientIp(req, !!opts.trustProxy);
     if (req.method === "OPTIONS") return json(res, 204, {});
     if (url.pathname === "/" || url.pathname === "/index.html") {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
@@ -61,7 +77,7 @@ export function createApp(opts: AppOptions): Server {
     const canon = `${asset.code}:${asset.issuer}`;
 
     if (url.pathname === "/api/free/check") {
-      if (limiter.limited(`free:${ip}`, freeMax)) return json(res, 429, { error: `Rate limit: ${freeMax} checks per minute` });
+      if (limiter.limited(`free:${ip}`, freeMax)) return json(res, 429, { error: `Rate limit: ${freeMax} checks per minute. Try again in a minute.` }, { "retry-after": "60" });
       const r = await scoutFn(asset);
       return json(res, 200, { asset: r.asset, score: r.score, grade: r.grade, verdict: r.verdict, summary: r.summary, findings: r.findings, unverified: r.unverified, paid: false });
     }
@@ -70,7 +86,7 @@ export function createApp(opts: AppOptions): Server {
     if (!cfg || !opts.paymentHorizon) {
       return json(res, 503, { error: "Paid endpoint is disabled on this server (PAY_TO is not configured). Use /api/free/check." });
     }
-    if (limiter.limited(`paid:${ip}`, paidMax)) return json(res, 429, { error: `Rate limit: ${paidMax} requests per minute` });
+    if (limiter.limited(`paid:${ip}`, paidMax)) return json(res, 429, { error: `Rate limit: ${paidMax} requests per minute. Try again in a minute.` }, { "retry-after": "60" });
     const payer = url.searchParams.get("payer") ?? "";
     if (!StrKey.isValidEd25519PublicKey(payer)) {
       return json(res, 400, { error: "Query parameter payer=G... (the Stellar account that will send the payment) is required; the payment challenge is bound to it." });

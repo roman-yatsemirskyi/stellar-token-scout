@@ -78,6 +78,23 @@ describe("HTTP server: free mode", () => {
     for (let i = 0; i < 5; i++) codes.push((await fetch(`${base}/api/free/check?asset=${ASSET}`)).status);
     expect(codes).toEqual([200, 200, 200, 429, 429]);
   });
+  it("behind a proxy, each client gets its own bucket; 429 carries Retry-After", async () => {
+    const { base } = await start({ freeLimitPerMinute: 2, trustProxy: true });
+    const hit = async (ip: string) => fetch(`${base}/api/free/check?asset=${ASSET}`, { headers: { "x-forwarded-for": `${ip}, 10.0.0.1` } });
+    expect([(await hit("1.1.1.1")).status, (await hit("1.1.1.1")).status]).toEqual([200, 200]);
+    const limited = await hit("1.1.1.1");
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBe("60");
+    expect((await hit("2.2.2.2")).status).toBe(200);
+    // Cloudflare's header wins over X-Forwarded-For.
+    expect((await fetch(`${base}/api/free/check?asset=${ASSET}`, { headers: { "cf-connecting-ip": "3.3.3.3", "x-forwarded-for": "1.1.1.1" } })).status).toBe(200);
+  });
+  it("without trustProxy a forged X-Forwarded-For does not escape the limit", async () => {
+    const { base } = await start({ freeLimitPerMinute: 1 });
+    const codes: number[] = [];
+    for (const ip of ["1.1.1.1", "2.2.2.2"]) codes.push((await fetch(`${base}/api/free/check?asset=${ASSET}`, { headers: { "x-forwarded-for": ip } })).status);
+    expect(codes).toEqual([200, 429]);
+  });
 });
 
 describe("HTTP server: paid x402 route", () => {

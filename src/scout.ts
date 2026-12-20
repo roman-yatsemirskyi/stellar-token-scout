@@ -5,6 +5,8 @@ import { checkKnownAssets } from "./checks/known.js";
 import { checkIssuer } from "./checks/issuer.js";
 import { checkToml } from "./checks/toml.js";
 import { checkMarket } from "./checks/market.js";
+import { checkDirectory, fetchDirectory, isListedClean, type DirectoryEntry } from "./checks/directory.js";
+import { KNOWN_ASSETS } from "./known.js";
 import { computeScore, gradeFor, summarize, verdictFor } from "./score.js";
 import type { AssetRef, Context, Finding, Report } from "./types.js";
 
@@ -41,6 +43,11 @@ export interface ScoutOptions {
   horizon?: Horizon;
   fetchToml?: Context["fetchToml"];
   now?: () => Date;
+  /**
+   * Stellar Expert directory lookup. Default: the live API on the public network when Horizon is not injected;
+   * pass false to skip it (offline tests), or a function to fake it.
+   */
+  directory?: Context["directory"] | false;
 }
 
 /** Runs every check; a check that throws is recorded as unverified instead of silently passing. */
@@ -51,9 +58,12 @@ export async function scout(asset: AssetRef, opts: ScoutOptions = {}): Promise<R
     horizon: opts.horizon ?? new Horizon(HORIZON_URLS[network]),
     fetchToml: opts.fetchToml ?? ((d) => fetchToml(d)),
     now: opts.now ?? (() => new Date()),
+    directory: opts.directory === false ? undefined
+      : opts.directory ?? (network === "public" && !opts.horizon ? (i) => fetchDirectory(i) : undefined),
   };
   const findings: Finding[] = [];
   const unverified: string[] = [];
+  let dir: DirectoryEntry | null = null;
 
   const run = async (name: string, fn: () => Promise<Finding[] | { findings: Finding[]; unverified?: string }>) => {
     try {
@@ -69,7 +79,12 @@ export async function scout(asset: AssetRef, opts: ScoutOptions = {}): Promise<R
     run("issuer", () => checkIssuer(ctx)),
     run("stellar.toml", () => checkToml(ctx)),
     run("market", () => checkMarket(ctx)),
+    run("stellar-expert-directory", async () => { const r = await checkDirectory(ctx); dir = r.entry; return r.findings; }),
   ]);
+
+  const official = KNOWN_ASSETS.some((k) => k.issuer === asset.issuer);
+  if (!official && isListedClean(dir)) reweighForIdentifiedIssuer(findings, dir!);
+  capThinMarket(findings, official);
 
   findings.sort((a, b) => b.points - a.points);
   const score = computeScore(findings);
@@ -79,3 +94,46 @@ export async function scout(asset: AssetRef, opts: ScoutOptions = {}): Promise<R
     summary: summarize(verdict, findings), findings, unverified,
   };
 }
+
+const PERMISSION_FLAGS = new Set(["issuer.clawback", "issuer.revocable", "issuer.auth_required"]);
+
+/**
+ * The issuer is publicly identified (Stellar Expert directory, no scam tag) but is not in our registry.
+ * Reusing a famous code is then most likely a second legitimate issuer (e.g. XRP by Firefly), not a counterfeit,
+ * and compliance flags (clawback/freeze/approval) are what regulated issuers such as MoneyGram use.
+ * The signals stay visible; only their weight changes, and the reason is written into each finding.
+ */
+export function reweighForIdentifiedIssuer(findings: Finding[], dir: DirectoryEntry): void {
+  const who = `${dir.name}${dir.domain ? ` (${dir.domain})` : ""}`;
+  const permissioned = findings.some((f) => f.id === "issuer.auth_required");
+  for (const f of findings) {
+    if (f.id === "known.impersonation" || f.id === "known.brand_impersonation" || f.id === "known.lookalike") {
+      f.severity = "medium"; f.points = 15;
+      f.detail += ` However, the Stellar Expert directory identifies this issuer as ${who}, so this is likely another issuer of the same name rather than a counterfeit. Confirm the issuer is the one you intend to hold.`;
+    } else if (PERMISSION_FLAGS.has(f.id)) {
+      f.severity = "info"; f.points = 0;
+      f.detail += ` Not penalized: the issuer is publicly identified as ${who}, and regulated issuers use this control for compliance.`;
+    } else if (f.id === "market.no_exit" && permissioned) {
+      f.severity = "info"; f.points = 0;
+      f.title = `Permissioned asset: no open market path to XLM`;
+      f.detail = `Holders need the issuer's approval (AUTH_REQUIRED), so the asset moves only between approved accounts and is redeemed through ${who}, not on the open DEX.`;
+    }
+  }
+}
+
+/** A tiny, concentrated market cannot earn a "likely legit" verdict on paper signals alone. */
+function capThinMarket(findings: Finding[], official: boolean): void {
+  if (official) return;
+  const holders = Number(findings.find((f) => f.id === "market.holders")?.evidence?.holders ?? NaN);
+  const top = Number(findings.find((f) => f.id === "market.concentration")?.evidence?.topShare ?? 0);
+  if (!(holders < 100)) return;
+  const score = computeScore(findings);
+  if (score <= THIN_CAP) return;
+  findings.push({
+    id: "market.thin_cap", severity: "medium", points: score - THIN_CAP,
+    title: `Score capped at ${THIN_CAP}: only ${holders} holder(s)${top >= 0.5 ? `, top wallet ${(top * 100).toFixed(0)}%` : ""}`,
+    detail: "With under 100 holders, metadata such as a stellar.toml or an old issuer account is cheap to set up, so the asset cannot be rated likely legit until real adoption exists.",
+    evidence: { holders, topShare: top || undefined, cap: THIN_CAP },
+  });
+}
+const THIN_CAP = 69;

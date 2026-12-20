@@ -36,6 +36,8 @@ export interface Context {
   horizon: import("./horizon.js").Horizon;
   fetchToml: (domain: string) => Promise<TomlResult>;
   now: () => Date;
+  /** Stellar Expert directory lookup for the issuer (mainnet). Undefined = not consulted (e.g. testnet, offline tests). */
+  directory?: (issuer: string) => Promise<import("./checks/directory.js").DirectoryEntry | null>;
 }
 
 export type TomlResult =

@@ -2,6 +2,10 @@ import { assetParams } from "../horizon.js";
 import type { Context, Finding } from "../types.js";
 
 const TEST_AMOUNT = 100; // units of the asset used for the exit simulation
+const RECEIVE_XLM = 10; // for cheap tokens: can the market pay out this much XLM at all?
+const DUST_XLM = 1; // an exit worth less than this (for TEST_AMOUNT units) is not real liquidity
+const MIN_XLM_PER_DOLLAR = 1; // conservative: XLM has never traded above $1, so a real $1 token is worth more than 1 XLM
+const STABLE_LIKE = /^(?:[A-Z]{0,3}(?:USD|EUR|GBP)[A-Z]?|USD[CT]|EURC)$/i;
 
 /** Adoption, liquidity, exit simulation and trading-pattern checks. */
 interface AssetRecord { accounts?: { authorized?: number }; num_liquidity_pools?: number; num_claimable_balances?: number }
@@ -78,6 +82,9 @@ export async function checkMarket(ctx: Context): Promise<{ findings: Finding[]; 
     unverified.push(`exit simulation could not run (${errMsg(e)}); not counted as "no exit"`);
   }
 
+  // Only for a non-stablecoin whose 100 units are worth under DUST_XLM: is it cheap-but-liquid or dust?
+  const probe = exit.state === "ok" && exit.out < DUST_XLM && !STABLE_LIKE.test(asset.code) ? await cheapButLiquid(ctx, unverified) : null;
+
   if (exit.state === "none") {
     out.push({
       id: "market.no_exit", severity: "high", points: 30,
@@ -85,10 +92,27 @@ export async function checkMarket(ctx: Context): Promise<{ findings: Finding[]; 
       detail: "Horizon finds no payment path (order book or AMM) from this asset to XLM. Holders are likely unable to cash out.",
       evidence: { testAmount: TEST_AMOUNT, orderBookBids: bidDepth, liquidityPools: pools },
     });
+  } else if (exit.state === "ok" && STABLE_LIKE.test(asset.code) && exit.out < TEST_AMOUNT * MIN_XLM_PER_DOLLAR) {
+    // A real $1 stablecoin sells for several XLM per unit; under 1 XLM per unit it is not worth a dollar at any recent XLM price.
+    out.push({
+      id: "market.depeg", severity: "high", points: 45,
+      title: `Named like a dollar/euro stablecoin, but ${TEST_AMOUNT} ${asset.code} sell for only ~${exit.out.toFixed(2)} XLM`,
+      detail: `A genuine fiat-backed stablecoin is worth about one unit of its currency, which is more than ${MIN_XLM_PER_DOLLAR} XLM per token. This one trades far below that, so the name does not match its value.`,
+      evidence: { testAmount: TEST_AMOUNT, xlmOut: exit.out, minExpected: TEST_AMOUNT * MIN_XLM_PER_DOLLAR },
+    });
+  } else if (exit.state === "ok" && exit.out < DUST_XLM && probe !== true) {
+    if (probe === false) out.push({
+      id: "market.exit_dust", severity: "medium", points: 10,
+      title: `Selling ${TEST_AMOUNT} ${asset.code} returns only ~${exit.out.toFixed(4)} XLM`,
+      detail: `A payment path exists, but ${TEST_AMOUNT} units pay almost nothing and no path can deliver even ${RECEIVE_XLM} XLM for this asset, so there is no meaningful liquidity to exit into.`,
+      evidence: { testAmount: TEST_AMOUNT, xlmOut: exit.out, liquidityPools: pools },
+    });
   } else if (exit.state === "ok") {
     out.push({
       id: "market.exit", severity: "positive", points: -8,
-      title: `Can sell ${TEST_AMOUNT} ${asset.code} for ~${exit.out.toFixed(2)} XLM`,
+      title: exit.out < DUST_XLM
+        ? `Low unit price, but the market can pay out ${RECEIVE_XLM} XLM (${TEST_AMOUNT} ${asset.code} sell for ~${exit.out.toFixed(4)} XLM)`
+        : `Can sell ${TEST_AMOUNT} ${asset.code} for ~${exit.out.toFixed(2)} XLM`,
       detail: "A real payment path to XLM exists through the order book and/or AMM pools.",
       evidence: { testAmount: TEST_AMOUNT, xlmOut: exit.out, liquidityPools: pools },
     });
@@ -110,6 +134,22 @@ export async function checkMarket(ctx: Context): Promise<{ findings: Finding[]; 
   } catch (e) { unverified.push(`trading pattern not checked (${errMsg(e)})`); }
 
   return result();
+}
+
+/**
+ * 100 units of a cheap token (e.g. AQUA) can be worth under 1 XLM while the market is deep. Ask the other way round:
+ * is there a path that delivers RECEIVE_XLM XLM for this asset at all? true = liquid, false = dust, null = unknown.
+ */
+async function cheapButLiquid({ asset, horizon }: Context, unverified: string[]): Promise<boolean | null> {
+  try {
+    const p = await horizon.get<Page<{ source_amount: string }>>("/paths/strict-receive", {
+      source_assets: `${asset.code}:${asset.issuer}`, ...assetParams("destination", "native"), destination_amount: RECEIVE_XLM,
+    });
+    return (p._embedded?.records ?? []).length > 0;
+  } catch (e) {
+    unverified.push(`second liquidity probe could not run (${errMsg(e)})`);
+    return null;
+  }
 }
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));

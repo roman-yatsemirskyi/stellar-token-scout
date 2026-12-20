@@ -10,6 +10,8 @@ export interface Fake {
   asset?: any | null;
   holders?: any[];
   path?: number | null;
+  /** strict-receive probe (10 XLM) finds a path: a cheap but liquid token. */
+  receive?: boolean;
   /** Make the exit-simulation request fail (network error / 429). */
   pathError?: Error;
   trades?: any[];
@@ -24,6 +26,7 @@ export function fakeHorizon(f: Fake): Horizon {
     if (path === "/accounts") return { _embedded: { records: f.holders ?? [] } };
     if (path === "/order_book") return { asks: [], bids: [] };
     if (path === "/paths/strict-send") { if (f.pathError) throw f.pathError; return { _embedded: { records: f.path ? [{ destination_amount: String(f.path) }] : [] } }; }
+    if (path === "/paths/strict-receive") return { _embedded: { records: f.receive ? [{ source_amount: "5000" }] : [] } };
     if (path === "/trades") return { _embedded: { records: f.trades ?? [] } };
     throw new Error("unexpected " + path);
   };
