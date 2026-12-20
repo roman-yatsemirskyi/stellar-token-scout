@@ -27,6 +27,7 @@ Want the web UI instead? `npm run serve` and open <http://localhost:8787> (works
 | Hackathon | Stellar Hacks: Full Orbit (DoraHacks) |
 | Repository | <https://github.com/roman-yatsemirskyi/stellar-token-scout> (public, MIT) |
 | Testnet payment proof | [`a2a05c20d658ea42d2db8458f6f94e8db8cf51c5b0cbd66a72d6b731db79b498`](https://stellar.expert/explorer/testnet/tx/a2a05c20d658ea42d2db8458f6f94e8db8cf51c5b0cbd66a72d6b731db79b498) (ledger 6251876) |
+| Paid call against the live demo (2026-12-20) | [`26cf9d0de0e9403f11a8457608c46d54a259712f9f00968a4facd75c512cf04e`](https://stellar.expert/explorer/testnet/tx/26cf9d0de0e9403f11a8457608c46d54a259712f9f00968a4facd75c512cf04e); the server then recorded the report on Soroban: [`2b7e08e38ae22c22dc39b65fce17594ab79453326882aa68eb9b8f73087f0d1b`](https://stellar.expert/explorer/testnet/tx/2b7e08e38ae22c22dc39b65fce17594ab79453326882aa68eb9b8f73087f0d1b) |
 | Re-run after the payer-binding hardening | [`4c2243118909dc5ab283b8b2a63556233dadbd2c34610ca3d61e137f640b2858`](https://stellar.expert/explorer/testnet/tx/4c2243118909dc5ab283b8b2a63556233dadbd2c34610ca3d61e137f640b2858) |
 | Demo video | _link added with the submission_ |
 | Live demo | <https://stellar-token-scout.onrender.com> (free instance; the first request after idling can take about a minute) |
@@ -39,7 +40,7 @@ Want the web UI instead? `npm run serve` and open <http://localhost:8787> (works
 **Mocked only in the offline unit tests:** Horizon responses and `stellar.toml` (`npm test`, 155 tests, deterministic). The live suite (`npm run test:live`, 5 tests) hits real mainnet.
 
 **Not built / honest gaps:**
-- The Soroban attestation registry is deployed on **testnet only** (see below); it is not on mainnet, and recording from the server is opt-in (`REGISTRY_CONTRACT_ID`) and untested against a live paid request (the unit/integration tests mock the recorder; the real on-chain record was made by `scripts/record-demo.ts`).
+- The Soroban attestation registry is deployed on **testnet only** (see below), not on mainnet. The live demo records every paid report there; the contract does not judge who is a trustworthy attester, so a verifier must check that the stored `attester` is the published key (see "Trust model").
 - Payments are settled on **testnet** in the demo; mainnet is one env var (`PAYMENT_NETWORK=public`) but has not been exercised.
 - It is x402-*style*, not a facilitator-compatible x402 implementation (we verify the Stellar payment directly on Horizon).
 - No MCP wrapper or npm package yet.
@@ -135,7 +136,7 @@ This follows the shape of the x402 protocol (402 + payment header + settlement r
 |---|---|
 | Agent paid for a report (tx) | [`a2a05c20d658ea42d2db8458f6f94e8db8cf51c5b0cbd66a72d6b731db79b498`](https://stellar.expert/explorer/testnet/tx/a2a05c20d658ea42d2db8458f6f94e8db8cf51c5b0cbd66a72d6b731db79b498) (ledger 6251876, successful, hash memo) |
 | Merchant (testnet) | `GBS7JWXTWDO7ABX2C6V7VIJCHPXL527AO7F7ETSX3GWOSCKCAWHQDOMJ` |
-| Attestation signer | `GBWJO4YPXNEP5W45TILH2DW3BRXAQPG2JOC2F2B7K2EJRZ2JFFYGHNG2` |
+| Attestation signer (also the live demo's key, see `/api/health`) | `GBWJO4YPXNEP5W45TILH2DW3BRXAQPG2JOC2F2B7K2EJRZ2JFFYGHNG2` |
 
 The demo run printed: report served, attestation signature valid, and a replay of the same payment rejected with HTTP 402.
 
@@ -150,7 +151,9 @@ The demo run printed: report served, attestation signature valid, and a replay o
 | Attestation tx (USDC report, score 100) | [`a87dfdf744cff751ea230448964c37ed95b51605b248b0d111e6550089d4b172`](https://stellar.expert/explorer/testnet/tx/a87dfdf744cff751ea230448964c37ed95b51605b248b0d111e6550089d4b172) |
 | Report SHA-256 | `3ffdb2581da9a0de433f2391cdb7c20e110df0d49e9447c9f4c4650ff28fe7a9` |
 
-`get` on that hash returned the stored record, and a second `record` for the same hash failed with contract error #1 (AlreadyRecorded). Enable it on the server with `REGISTRY_CONTRACT_ID=C...` (paid reports are then also recorded on-chain, fire-and-forget; failures never affect the response). Build: `stellar contract build`; record a demo attestation: `npx tsx scripts/record-demo.ts`.
+`get` on that hash returned the stored record, and a second `record` for the same hash failed with contract error #1 (AlreadyRecorded). Enable it on the server with `REGISTRY_CONTRACT_ID=C...` (paid reports are then also recorded on-chain, fire-and-forget; failures never affect the response). The live demo runs with it on: the paid call of 2026-12-20 was recorded in tx `2b7e08e3...` above.
+
+**Trust model, stated plainly.** The contract proves *who* recorded *which* report hash *when*, and that nobody can overwrite it. It does not decide whose opinion to trust: any account can record its own attestations, signed by itself. To rely on a record, a verifier (1) takes the report JSON, (2) computes its SHA-256 and calls `get(hash)`, (3) checks that `attester` equals the key it trusts (ours is published above and served at `/api/health`) and that `score` / `verdict` match the report. The off-chain Ed25519 attestation gives the same guarantee without the chain. Build: `stellar contract build`; record a demo attestation: `npx tsx scripts/record-demo.ts`.
 
 ## Design notes
 
