@@ -11,11 +11,18 @@
     "test:live": "vitest run test/live.test.ts",
     "typecheck": "tsc --noEmit",
     "keys": "tsx scripts/gen-keys.ts",
-    "demo:pay": "tsx scripts/pay-demo.ts"
+    "demo:pay": "tsx scripts/pay-demo.ts",
+    "mcp": "tsx src/mcp.ts",
+    "demo:x402": "tsx scripts/pay-x402.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@stellar/stellar-sdk": "^17.5.0",
-    "smol-toml": "^1.9.1"
+    "@x402/core": "^2.34.0",
+    "@x402/fetch": "^2.34.0",
+    "@x402/stellar": "^2.34.0",
+    "smol-toml": "^1.9.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

@@ -5,6 +5,8 @@ import type { Horizon } from "./horizon.js";
 import { parseAsset, scout as defaultScout } from "./scout.js";
 import { RateLimiter, type UsedLike } from "./store.js";
 import type { AssetRef, Report } from "./types.js";
+import { guardTransaction } from "./guard.js";
+import { ROUTE as STD_ROUTE, requestContext, type createStdX402 } from "./x402std.js";
 import { attest, claimPayment, decodePaymentHeader, requirements, type X402Config } from "./x402.js";
 
 export interface AppOptions {
@@ -19,12 +21,14 @@ export interface AppOptions {
   paidLimitPerMinute?: number;
   /** Trust X-Forwarded-Proto from a TLS-terminating reverse proxy (set TRUST_PROXY=1 on Render etc.). */
   trustProxy?: boolean;
+  /** Standard x402 v2 route (GET /api/x402/check, exact scheme via @x402/stellar). Null/undefined disables it. */
+  x402std?: ReturnType<typeof createStdX402> | null;
   /** Optional on-chain recorder (see registry.ts). Called after a paid report is issued; failures never affect the response. */
   registry?: { contractId: string; record: (report: Report) => Promise<string> } | null;
 }
 
 const json = (res: ServerResponse, code: number, body: unknown, extra: Record<string, string> = {}) => {
-  res.writeHead(code, { "content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "x-payment", ...extra });
+  res.writeHead(code, { "content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "x-payment, payment-signature", "access-control-expose-headers": "payment-required, payment-response, x-payment-response", ...extra });
   res.end(code === 204 ? undefined : JSON.stringify(body, null, 2));
 };
 
@@ -70,7 +74,20 @@ export function createApp(opts: AppOptions): Server {
       });
     }
 
-    if (url.pathname !== "/api/free/check" && url.pathname !== "/api/v1/check") return json(res, 404, { error: "not found" });
+    if (url.pathname === "/api/free/guard") {
+      if (req.method !== "POST") return json(res, 405, { error: "POST a JSON body {\"xdr\": \"<base64 transaction envelope>\"}" }, { allow: "POST" });
+      if (limiter.limited(`free:${ip}`, freeMax)) return json(res, 429, { error: `Rate limit: ${freeMax} checks per minute. Try again in a minute.` }, { "retry-after": "60" });
+      let xdr = "";
+      try { xdr = String(JSON.parse(await readBody(req, 64 * 1024)).xdr ?? ""); }
+      catch (e) {
+        if (e instanceof Error && e.message.startsWith("Body too large")) return json(res, 413, { error: e.message }, { connection: "close" });
+        return json(res, 400, { error: "Body must be JSON: {\"xdr\": \"<base64 transaction envelope>\"}" });
+      }
+      if (!xdr) return json(res, 400, { error: "Missing xdr: the base64 transaction envelope to check before signing" });
+      try { return json(res, 200, await guardTransaction(xdr, { scout: scoutFn })); }
+      catch (e) { return json(res, 400, { error: e instanceof Error ? e.message : String(e) }); }
+    }
+    if (url.pathname !== "/api/free/check" && url.pathname !== "/api/v1/check" && url.pathname !== STD_ROUTE) return json(res, 404, { error: "not found" });
     const assetParam = url.searchParams.get("asset") ?? "";
     let asset: AssetRef;
     try { asset = parseAsset(assetParam); } catch (e) { return json(res, 400, { error: (e as Error).message }); }
@@ -82,7 +99,33 @@ export function createApp(opts: AppOptions): Server {
       return json(res, 200, { asset: r.asset, score: r.score, grade: r.grade, verdict: r.verdict, summary: r.summary, findings: r.findings, unverified: r.unverified, paid: false });
     }
 
-    // Paid, machine-readable endpoint (x402-style).
+    if (url.pathname === STD_ROUTE) {
+      const std = opts.x402std;
+      if (!std) return json(res, 503, { error: "The standard x402 route is disabled on this server (PAY_TO or the facilitator key is not configured). Use /api/free/check." });
+      if (limiter.limited(`paid:${ip}`, paidMax)) return json(res, 429, { error: `Rate limit: ${paidMax} requests per minute. Try again in a minute.` }, { "retry-after": "60" });
+      await std.init();
+      const ctx = requestContext(req, url);
+      const r = await std.http.processHTTPRequest(ctx);
+      const send = (i: { status: number; headers: Record<string, string>; body?: unknown; isHtml?: boolean }, extra: Record<string, string> = {}) => {
+        if (i.isHtml) { res.writeHead(i.status, { "content-type": "text/html; charset=utf-8", ...i.headers, ...extra }); return res.end(String(i.body ?? "")); }
+        return json(res, i.status, i.body ?? {}, { ...i.headers, ...extra });
+      };
+      if (r.type === "payment-error") return send(r.response);
+      if (r.type !== "payment-verified") return json(res, 500, { error: "payment state not recognized" });
+      let report: Report;
+      try {
+        report = await scoutFn(asset);
+      } catch (e) {
+        console.error("[x402] report failed before settlement, payment not submitted:", e instanceof Error ? e.message : e);
+        return json(res, 503, { error: "The report could not be produced right now. Your payment was NOT submitted; retry the request." }, { "retry-after": "10" });
+      }
+      const s = await std.http.processSettlement(r.paymentPayload, r.paymentRequirements, r.declaredExtensions, { request: ctx });
+      if (!s.success) return send(s.response, s.headers);
+      if (opts.registry) opts.registry.record(report).then((h) => console.log(`[registry] recorded on-chain: ${h}`), (e) => console.error("[registry] record failed:", e instanceof Error ? e.message : e));
+      return json(res, 200, { report, attestation: attest(report, signer), ...(opts.registry ? { registry: { contractId: opts.registry.contractId, status: "submitted" } } : {}), payment: { transaction: s.transaction, network: s.network, payer: s.payer } }, s.headers);
+    }
+
+    // Paid, machine-readable endpoint (x402-style, native payment + memo; kept for compatibility).
     if (!cfg || !opts.paymentHorizon) {
       return json(res, 503, { error: "Paid endpoint is disabled on this server (PAY_TO is not configured). Use /api/free/check." });
     }
@@ -115,6 +158,15 @@ export function createApp(opts: AppOptions): Server {
   }
 
   return createServer((req, res) => handle(req, res).catch((e) => { console.error(e); if (!res.headersSent) json(res, 500, { error: "internal error" }); else res.end(); }));
+}
+
+function readBody(req: IncomingMessage, max: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => { size += c.length; if (size > max) { req.pause(); reject(new Error(`Body too large (max ${max} bytes)`)); } else chunks.push(c); });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
 }
 
 export const readIndex = (root: string) => () => readFileSync(`${root}/public/index.html`, "utf8");

@@ -7,6 +7,7 @@ import { Horizon, HORIZON_URLS } from "./horizon.js";
 import { UsedStore } from "./store.js";
 import { recordOnChain, registryConfigFromEnv } from "./registry.js";
 import type { X402Config } from "./x402.js";
+import { createStdX402 } from "./x402std.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const env = process.env;
@@ -26,8 +27,16 @@ if (payTo) {
 const used = new UsedStore(join(root, "data", "used-payments.json"));
 const signer = env.ATTESTATION_SECRET ? Keypair.fromSecret(env.ATTESTATION_SECRET) : Keypair.random();
 
+// Standard x402 v2 route: needs PAY_TO and a funded key that submits settlements (FACILITATOR_SECRET, else ATTESTATION_SECRET).
+const facSecret = env.FACILITATOR_SECRET || env.ATTESTATION_SECRET;
+const stdNetwork = network === "public" ? "stellar:pubnet" : "stellar:testnet";
+const x402std = payTo && facSecret
+  ? createStdX402({ network: stdNetwork, payTo, priceStroops: String(Math.round(Number(env.PRICE_XLM ?? "1") * 1e7)), facilitatorSecret: facSecret, rpcUrl: env.SOROBAN_RPC || undefined })
+  : null;
+if (!x402std) console.warn("[config] standard x402 route /api/x402/check disabled (needs PAY_TO and FACILITATOR_SECRET or ATTESTATION_SECRET)");
+
 const regCfg = registryConfigFromEnv(env);
 const registry = regCfg ? { contractId: regCfg.contractId, record: (r: import("./types.js").Report) => recordOnChain(regCfg, signer, r) } : null;
 
-createApp({ x402: cfg, signer, registry, paymentHorizon: new Horizon(HORIZON_URLS[network]), used, indexHtml: readIndex(root), trustProxy: env.TRUST_PROXY === "1" })
+createApp({ x402: cfg, signer, registry, paymentHorizon: new Horizon(HORIZON_URLS[network]), used, indexHtml: readIndex(root), trustProxy: env.TRUST_PROXY === "1", x402std })
   .listen(PORT, () => console.log(`Token Scout on http://localhost:${PORT}  (${cfg ? `payments: stellar-${network} -> ${cfg.payTo}` : "free mode, no payments"})`));

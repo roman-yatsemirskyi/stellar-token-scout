@@ -72,6 +72,20 @@ describe("HTTP server: free mode", () => {
     expect(await resourceOf((await start({ trustProxy: true })).base)).toMatch(/^https:\/\//);
     expect(await resourceOf((await start()).base)).toMatch(/^http:\/\//);
   });
+  it("pre-sign guard route: POST only, validates the body, answers with a decision", async () => {
+    const { base } = await start();
+    expect((await fetch(`${base}/api/free/guard`)).status).toBe(405);
+    const post = (body: string) => fetch(`${base}/api/free/guard`, { method: "POST", headers: { "content-type": "application/json" }, body });
+    expect((await post("not json")).status).toBe(400);
+    expect((await post(JSON.stringify({ xdr: "AAAA" }))).status).toBe(400);
+    expect((await post(JSON.stringify({ xdr: "x".repeat(70_000) }))).status).toBe(413);
+    const { Account, Asset, Networks, Operation, TransactionBuilder } = await import("@stellar/stellar-sdk");
+    const xdr = new TransactionBuilder(new Account(PAYER, "1"), { fee: "100", networkPassphrase: Networks.PUBLIC }).setTimeout(60)
+      .addOperation(Operation.changeTrust({ asset: new Asset("USDC", PAYER) })).build().toXDR();
+    const ok = await post(JSON.stringify({ xdr }));
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ decision: "allow", operations: 1 });
+  });
   it("rate limits free checks (429)", async () => {
     const { base } = await start({ freeLimitPerMinute: 3 });
     const codes: number[] = [];
@@ -94,6 +108,30 @@ describe("HTTP server: free mode", () => {
     const codes: number[] = [];
     for (const ip of ["1.1.1.1", "2.2.2.2"]) codes.push((await fetch(`${base}/api/free/check?asset=${ASSET}`, { headers: { "x-forwarded-for": ip } })).status);
     expect(codes).toEqual([200, 429]);
+  });
+});
+
+describe("HTTP server: standard x402 v2 route (@x402/stellar exact)", () => {
+  it("answers 402 with a standard PAYMENT-REQUIRED header priced in native XLM via its Soroban contract", async () => {
+    const { createStdX402, xlmContract } = await import("../src/x402std.js");
+    const std = createStdX402({ network: "stellar:testnet", payTo: PAYER, priceStroops: "10000000", facilitatorSecret: Keypair.random().secret() });
+    const { base } = await start({ x402std: std });
+    const r = await fetch(`${base}/api/x402/check?asset=${ASSET}`);
+    expect(r.status).toBe(402);
+    const header = r.headers.get("payment-required");
+    expect(header).toBeTruthy();
+    const req = JSON.parse(Buffer.from(header!, "base64").toString("utf8"));
+    expect(req.x402Version).toBe(2);
+    expect(req.accepts[0]).toMatchObject({ scheme: "exact", network: "stellar:testnet", payTo: PAYER, amount: "10000000", asset: xlmContract("stellar:testnet") });
+    expect(req.resource.url).toContain("/api/x402/check");
+  });
+  it("is disabled with a clear 503 when not configured, and validates the asset before asking for money", async () => {
+    const { base } = await start();
+    expect((await fetch(`${base}/api/x402/check?asset=${ASSET}`)).status).toBe(503);
+    const { createStdX402 } = await import("../src/x402std.js");
+    const std = createStdX402({ network: "stellar:testnet", payTo: PAYER, priceStroops: "10000000", facilitatorSecret: Keypair.random().secret() });
+    const b2 = (await start({ x402std: std })).base;
+    expect((await fetch(`${b2}/api/x402/check?asset=USDC`)).status).toBe(400);
   });
 });
 
