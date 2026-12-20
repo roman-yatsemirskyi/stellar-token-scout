@@ -99,8 +99,16 @@ export function createApp(opts: AppOptions): Server {
     // claimPayment reserves the tx hash synchronously before any await (no replay race) and rolls back on failure.
     const v = await claimPayment(cfg, opts.paymentHorizon, canon, proof, used);
     if (!v.ok) return json(res, 402, { ...requirements(cfg, canon, resource, payer), error: v.reason });
+    let report: Report;
+    try {
+      report = await scoutFn(asset);
+    } catch (e) {
+      // Never take money without delivering: un-spend the payment so the same X-PAYMENT can be retried.
+      used.delete(v.txHash);
+      console.error("[paid] report failed, payment released:", e instanceof Error ? e.message : e);
+      return json(res, 503, { error: "The report could not be produced right now. Your payment was NOT consumed: retry the same request with the same X-PAYMENT header.", payment: { txHash: v.txHash, consumed: false } }, { "retry-after": "10" });
+    }
     used.save();
-    const report = await scoutFn(asset);
     res.setHeader("x-payment-response", Buffer.from(JSON.stringify({ success: true, txHash: v.txHash, network: `stellar-${cfg.network}` })).toString("base64"));
     if (opts.registry) opts.registry.record(report).then((h) => console.log(`[registry] recorded on-chain: ${h}`), (e) => console.error("[registry] record failed:", e instanceof Error ? e.message : e));
     return json(res, 200, { report, attestation: attest(report, signer), ...(opts.registry ? { registry: { contractId: opts.registry.contractId, status: "submitted" } } : {}), payment: { txHash: v.txHash, network: `stellar-${cfg.network}` } });

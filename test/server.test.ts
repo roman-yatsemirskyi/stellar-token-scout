@@ -140,6 +140,26 @@ describe("HTTP server: paid x402 route", () => {
     expect((await replay.json()).error).toBe("payment already used");
   });
 
+  it("if the report fails after payment, the payment is not consumed and the same header works on retry", async () => {
+    let memo = "";
+    const horizon = { getOrNull: async () => ({ successful: true, memo_type: "hash", source_account: PAYER, memo: Buffer.from(memo, "hex").toString("base64") }), get: paidHorizon("").get } as unknown as Horizon;
+    let fail = true;
+    const { base, used } = await start({ paymentHorizon: horizon, scout: async (a) => { if (fail) throw new Error("Horizon down"); return fakeReport(a); } });
+    const url = `${base}/api/v1/check?asset=${ASSET}&payer=${PAYER}`;
+    const req = (await (await fetch(url)).json()).accepts[0];
+    memo = req.memo;
+    const headers = xpay({ txHash: HASH, expiresAt: req.expiresAt, nonce: req.nonce });
+    const failed = await fetch(url, { headers });
+    expect(failed.status).toBe(503);
+    expect(failed.headers.get("retry-after")).toBe("10");
+    expect((await failed.json()).payment).toEqual({ txHash: HASH, consumed: false });
+    expect(used.has(HASH)).toBe(false);
+    fail = false;
+    const retry = await fetch(url, { headers });
+    expect(retry.status).toBe(200);
+    expect(used.has(HASH)).toBe(true);
+  });
+
   it("records the paid report hash via the optional registry, and a registry failure does not break the response", async () => {
     for (const fail of [false, true]) {
       let memo = "";

@@ -2,7 +2,7 @@
 
 **A scam-asset checker for Stellar, with a pay-per-call API that AI agents can use.**
 
-Anyone can issue a token called `USDC` on Stellar. Token Scout takes a `CODE:ISSUER` pair and answers: *is this the real thing, a look-alike, or a rug-pull setup?* It reads the ledger through Horizon, verifies the issuer's `stellar.toml` (SEP-1), simulates selling the asset for XLM, and returns a 0-100 score with plain-English reasons.
+Anyone can issue a token called `USDC` on Stellar. Token Scout takes a `CODE:ISSUER` pair and answers: *is this the real thing, a look-alike, or a rug-pull setup?* It reads the ledger through Horizon, checks the issuer against the Stellar Expert directory of reported scams, verifies the issuer's `stellar.toml` (SEP-1), simulates selling the asset for XLM, and returns a 0-100 score with plain-English reasons.
 
 Built for **Stellar Hacks: Full Orbit**.
 
@@ -28,33 +28,37 @@ Want the web UI instead? `npm run serve` and open <http://localhost:8787> (works
 | Repository | <https://github.com/roman-yatsemirskyi/stellar-token-scout> (public, MIT) |
 | Testnet payment proof | [`a2a05c20d658ea42d2db8458f6f94e8db8cf51c5b0cbd66a72d6b731db79b498`](https://stellar.expert/explorer/testnet/tx/a2a05c20d658ea42d2db8458f6f94e8db8cf51c5b0cbd66a72d6b731db79b498) (ledger 6251876) |
 | Re-run after the payer-binding hardening | [`4c2243118909dc5ab283b8b2a63556233dadbd2c34610ca3d61e137f640b2858`](https://stellar.expert/explorer/testnet/tx/4c2243118909dc5ab283b8b2a63556233dadbd2c34610ca3d61e137f640b2858) |
-| Demo video | _to be added (placeholder: link goes here before submission)_ |
-| Live demo | _not hosted yet; run locally with `npm run serve`_ |
-| Soroban contract | none (see below) |
+| Demo video | _link added with the submission_ |
+| Live demo | <https://stellar-token-scout.onrender.com> (free instance; the first request after idling can take about a minute) |
+| Soroban contract (testnet) | [`CDHNLV4WRUORJHLNJITFYX5KJY6H5EURJVCKQQ73OCJKK6GQIMZRVDON`](https://stellar.expert/explorer/testnet/contract/CDHNLV4WRUORJHLNJITFYX5KJY6H5EURJVCKQQ73OCJKK6GQIMZRVDON) (see below) |
 
 ## What is real, what is mocked, what does not exist
 
-**Real (verified against live networks):** all Horizon reads (mainnet), `stellar.toml` fetching, the exit simulation, the scoring, the 402 payment flow settled by an actual Stellar **testnet** payment that the server verifies on Horizon, and the Ed25519 attestations.
+**Real (verified against live networks):** all Horizon reads (mainnet), the Stellar Expert directory lookup, `stellar.toml` fetching, the exit simulation, the scoring, the 402 payment flow settled by an actual Stellar **testnet** payment that the server verifies on Horizon, and the Ed25519 attestations.
 
-**Mocked only in the offline unit tests:** Horizon responses and `stellar.toml` (`npm test`, 139 tests, deterministic). The live suite (`npm run test:live`, 5 tests) hits real mainnet.
+**Mocked only in the offline unit tests:** Horizon responses and `stellar.toml` (`npm test`, 155 tests, deterministic). The live suite (`npm run test:live`, 5 tests) hits real mainnet.
 
 **Not built / honest gaps:**
 - The Soroban attestation registry is deployed on **testnet only** (see below); it is not on mainnet, and recording from the server is opt-in (`REGISTRY_CONTRACT_ID`) and untested against a live paid request (the unit/integration tests mock the recorder; the real on-chain record was made by `scripts/record-demo.ts`).
 - Payments are settled on **testnet** in the demo; mainnet is one env var (`PAYMENT_NETWORK=public`) but has not been exercised.
 - It is x402-*style*, not a facilitator-compatible x402 implementation (we verify the Stellar payment directly on Horizon).
-- No hosted demo, no MCP wrapper or npm package yet.
-- The registry of known assets is a curated list of 25 entries (not a live directory); anything not on it is judged by on-chain and `stellar.toml` signals only.
-- Scoring is heuristic. Example: a token with a working but near-worthless sell path still earns the "can sell" bonus; the score is a triage aid, not a guarantee.
+- No MCP wrapper or npm package yet.
+- The registry of official issuers is a curated list of 25 entries. Beyond it the scout relies on the Stellar Expert directory (community-reported scam tags and named issuers) plus on-chain and `stellar.toml` signals; the directory is only consulted for mainnet assets.
+- Scoring is heuristic: a triage aid, not a guarantee. A brand-new scam that nobody has reported yet and that copies a healthy-looking market can still score well; that is why the report lists every reason instead of only a number.
 
 ## What it checks
 
 | Area | Signal | Effect |
 |---|---|---|
-| Impersonation | Same code as one of 25 registered assets (USDC, EURC, AQUA, yUSDC/yXLM/yBTC/yETH, BTC/ETH anchors, PYUSD, USDY, SHX, CETES/USTRY, MTL/EURMTL, ...) from a different issuer from a different issuer; case/homoglyph look-alikes (`USDc`, `U5DC`); a credit asset named `XLM`; vanity issuer address spelling the code | critical / high |
+| Scam reports | Issuer tagged `malicious` / `unsafe` in the [Stellar Expert directory](https://stellar.expert/directory) | critical |
+| Identified issuer | Issuer named in the directory with no scam tag: a positive signal, and a second legitimate issuer of a famous code (XRP by Firefly) or a regulated issuer's compliance flags (MoneyGram MGUSD) are not called counterfeit | positive / softened |
+| Impersonation | Same code as one of 25 registered assets (USDC, EURC, AQUA, yUSDC/yXLM/yBTC/yETH, BTC/ETH anchors, PYUSD, USDY, SHX, CETES/USTRY, MTL/EURMTL, ...) from a different issuer; case/homoglyph look-alikes (`USDc`, `U5DC`); a credit asset named `XLM`; vanity issuer address spelling the code | critical / high |
 | Issuer flags | `AUTH_CLAWBACK_ENABLED`, `AUTH_REVOCABLE`, `AUTH_REQUIRED`; issuer missing from ledger | high / medium |
 | Issuer history | Account age (new = risky, 1y+ = bonus); locked issuer (no active signers) vs single-key control | +/- |
 | SEP-1 `stellar.toml` | No `home_domain`; toml unreachable; toml lists a *different* issuer for the code; toml does not mention the asset; toml confirms exact code+issuer | high to positive |
-| Liquidity | **Exit simulation**: Horizon `strict-send` path for 100 units to XLM (order book + AMM). No path = holders cannot cash out | high |
+| Liquidity | **Exit simulation**: Horizon `strict-send` path for 100 units to XLM (order book + AMM). No path = holders cannot cash out. A path that pays almost nothing earns no bonus unless a second probe (`strict-receive` 10 XLM) proves the token is just cheap, not illiquid | high / medium / bonus |
+| Price sanity | A code that looks like a fiat stablecoin (`*USD*`, `*EUR*`, `*GBP*`) but sells for under 1 XLM per unit cannot be worth a dollar | high |
+| Thin market | Under 100 holders the score is capped at 69 (never "likely legit") unless the issuer is official | cap |
 | Adoption | Holder count tiers; unsolicited-airdrop signature (claimable balances > holders) | +/- |
 | Failure handling | A network error / HTTP 429 during a check is retried with backoff and, if it still fails, reported as "could not verify". It is never turned into a scam signal and never counted as clean | n/a |
 | Distribution | Top-holder share (exact for assets with up to 200 holders) | high / medium |
@@ -66,14 +70,20 @@ Scoring starts at 100, subtracts per finding, adds bonuses for verified signals.
 
 Reproduce with `npm run test:live`. Full output is in [`docs/samples/`](docs/samples).
 
+Run on 2026-12-20 against mainnet:
+
 | Asset | Score | Verdict | Why |
 |---|---|---|---|
-| `LIBRO` by `GBVYKI...YHSD` (small real token, [sample](docs/samples/caution-libro.txt)) | 66 | **caution** | 6 holders, top holder owns 62%, toml unreadable, single-key issuer; but it can be sold |
-| `USDC` by Circle `GA5ZSE...4KZVN` | 100 | likely legit | official issuer, 2.6M holders, 100 USDC sells for ~835 XLM, 1y+ old |
+| `USDC` by Circle `GA5ZSE...4KZVN` | 100 | likely legit | official issuer, 2.6M holders, 100 USDC sells for ~856 XLM, 1y+ old |
+| `AQUA`, `yXLM` (real, registered) | 100 | likely legit | toml lists the exact asset, deep liquidity (AQUA is cheap per unit, the second liquidity probe confirms the market) |
+| `XRP` by Firefly `GBXRPL...DTD5` | 100 | likely legit | not our registered XRP issuer, but the directory names it Firefly (fchain.io); 57k holders, 100 XRP sell for ~666 XLM. The same-code note stays in the report |
+| `MGUSD` by MoneyGram `GAIUGZ...JSUZ` | 69 | caution | permissioned regulated stablecoin (clawback, freeze, approval are not penalized for an identified issuer); only 26 holders, so capped |
+| `LIBRO` by `GBVYKI...YHSD` (small real token, [sample](docs/samples/caution-libro.txt)) | 66 | caution | 6 holders, top holder owns 62%, toml unreadable; cheap but can be sold |
+| `RLUSD` by `GB4HDF...HO6Q` (unofficial) | 40 | high risk | named like a dollar stablecoin but 100 sell for ~0.00 XLM; 30 holders, 62% in one wallet |
 | `USDC` by `GDXCM4...EUSDC` (real scam found on mainnet) | 0 | likely scam | impersonates Circle USDC, no exit path, vanity address, 60% held by one wallet |
-| `USDC` by `GDVUDC...2CUSDC` (second real fake, 1,200+ trustlines) | 0 | likely scam | impersonation; issuer account no longer exists on the ledger |
-| `GOLD` by `GDYJT6...OSSOL` | 4 | likely scam | clawback + freeze flags, no exit path, 86% held by one wallet |
-| `AQUA`, `yXLM` (real, registered) | 100 | likely legit | toml lists the exact asset, deep liquidity |
+| `USDC` by `GDVUDC...2CUSDC` (second real fake, 1,200+ trustlines) | 0 | likely scam | flagged malicious in the directory, impersonation, issuer account deleted, worth ~0 XLM |
+| `GOLD` by `GDYJT6...OSSOL` | 0 | likely scam | flagged malicious, clawback + freeze flags, no exit path, 86% held by one wallet |
+| `eDESCRIPT` by `GA23SB...OTFJ` | 10 | likely scam | flagged malicious / unsafe in the directory ("exlm-SCAM"); before the directory check it scored 100, which is why the check exists |
 
 ## How to run
 
@@ -88,7 +98,7 @@ npm run check -- USDC GDXCM4ASYQJMNLEXO7NO2BLGXB2FQBHH6AXBQEDIWCGPPAKCZVYEUSDC -
 # exit codes: 0 legit, 1 caution, 3 high-risk/scam, 2 usage error (with a specific message)
 
 # 2. Tests
-npm test            # 133 offline tests (mocked Horizon, in-process HTTP server)
+npm test            # 155 offline tests (mocked Horizon, in-process HTTP server)
 npm run test:live   # 5 tests against real mainnet assets
 
 # 3. Web UI + free API: no configuration needed
@@ -108,6 +118,10 @@ npm run demo:pay -- USDC:GDXCM4ASYQJMNLEXO7NO2BLGXB2FQBHH6AXBQEDIWCGPPAKCZVYEUSD
 2. The agent sends a normal Stellar payment with that memo.
 3. The agent retries with `X-PAYMENT: base64({"txHash": "...", "expiresAt": ..., "nonce": "..."})`.
 4. The server verifies the transaction on Horizon (successful, native payment of at least the price to `payTo` from the payer, memo equals the challenge) and returns the full report plus an **Ed25519 attestation** signed with a Stellar key, so the result can be verified and cached by third parties.
+
+If the report cannot be produced after the payment was verified (for example Horizon is down), the server answers **503** and releases the transaction hash, so the agent can retry with the same `X-PAYMENT` header: a payment is never consumed without a report.
+
+The free and paid routes are rate limited per client (behind a proxy, set `TRUST_PROXY=1` so the client address is taken from `CF-Connecting-IP` / `X-Forwarded-For`); HTTP 429 carries `Retry-After`.
 
 Replay protection is atomic: the transaction hash is reserved in memory *before* the Horizon lookup and released only if verification fails, so parallel requests with one hash cannot both be served. Spent hashes persist in `data/used-payments.json` (the directory is created at startup; if it cannot be written, the server logs a loud warning and runs memory-only).
 
@@ -147,16 +161,23 @@ The demo run printed: report served, attestation signature valid, and a replay o
 
 ## How it compares
 
-| | Stellar Expert asset directory | Blockaid | Webacy | **Token Scout** |
-|---|---|---|---|---|
-| Verdict for an arbitrary `CODE:ISSUER` | Community ratings and a malicious-asset flag | Token / address risk scanning API | Risk APIs incl. malicious-issuer-token detection | Score 0-100, grade, plain-English findings |
-| Sells-for-XLM exit simulation (can holders actually cash out?) | No | Not documented for Stellar | Not documented | **Yes** (Horizon strict-send path for 100 units) |
-| Impersonation (same code, wrong issuer; homoglyphs; fake XLM) | Partly (directory) | Heuristics | Heuristics | **Yes**, against a verified issuer registry |
-| Pay-per-call for **agents** with no account or API key | No | API key / contract | API key / contract | **Yes**: x402-style 402 + native Stellar payment, no signup |
-| Result a third party can verify offline | No | No | No | **Yes**: Ed25519 attestation over the report hash |
-| Open source, self-hostable, free tier | Partly | No | No | **Yes** (MIT) |
+What already exists, and what Token Scout adds:
 
-Caveats: this table reflects our reading of the vendors' public descriptions on 2026-12-15 and may be out of date; Blockaid and Webacy have broader multi-chain coverage and far larger data sets than a hackathon project. Our edge is narrow and specific: Stellar-native checks (clawback/revocable flags, SEP-1, path-payment exit simulation) delivered through a machine payment rail with signed output.
+- **Stellar Expert directory**: community-maintained names and scam tags for accounts. Token Scout *uses* it as one input (a flagged issuer is critical) and adds the checks the directory does not do.
+- **Blockaid in Freighter and Lobstr** (since October 2024): transaction and token warnings inside those two wallets. Excellent for their users, but it lives inside the wallet UI; an independent agent, bot or third-party front-end cannot call it without a commercial contract.
+- **RugCheck (Solana), Token Sniffer and GoPlus (EVM chains)**: the best-known token scanners elsewhere. Their core ideas (honeypot / "can I sell" simulation, holder concentration, authority flags) are what Token Scout brings to Stellar's own primitives.
+
+| | Stellar Expert directory | Blockaid (Freighter, Lobstr) | RugCheck / Token Sniffer / GoPlus | **Token Scout** |
+|---|---|---|---|---|
+| Works on Stellar assets | Yes | Yes, inside those wallets | No (other chains) | **Yes** |
+| Callable by any agent, no account or API key | Public read API, no verdict | No (wallet-embedded; enterprise API) | Varies (free tiers, API keys) | **Yes**: free route + pay-per-call (HTTP 402, native Stellar payment) |
+| "Can holders actually cash out?" simulation | No | Not documented for Stellar | Yes (on their chains) | **Yes**: Horizon path to XLM, plus a stablecoin price sanity check |
+| Stellar issuer flags explained (clawback, freeze, approval) and SEP-1 toml cross-check | Partly | Not documented | n/a | **Yes**, softened for identified regulated issuers |
+| Reasons in plain English, every signal shown | Tags | Warning screen | Yes | **Yes** |
+| Signed result a third party can verify | No | No | No | **Yes**: Ed25519 attestation; optional Soroban record |
+| Open source, self-hostable | Directory data is open | No | No | **Yes** (MIT) |
+
+Caveats: based on the vendors' public pages as of 2026-12-20; Blockaid, GoPlus and others have far larger data sets and teams than a hackathon project. Token Scout's edge is narrow: Stellar-native checks delivered to machines, with reasons and a signature.
 
 ## Who it is for and why that price
 

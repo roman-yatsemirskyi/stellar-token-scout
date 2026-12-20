@@ -5,3 +5,4 @@ dist/
 .testnet-keys.json
 data/used-payments.json
 data/
+.vitest/
