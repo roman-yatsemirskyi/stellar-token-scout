@@ -4,6 +4,7 @@
  * Tools:
  *   check_stellar_asset       free risk report for CODE:ISSUER (runs the checks locally against mainnet Horizon)
  *   guard_stellar_transaction pre-sign check of a transaction envelope (XDR): sign / review / warn / block
+ *   list_counterfeits         live look-alike issuers of registered codes (USDC, PYUSD, AQUA...) on mainnet
  *   buy_signed_report         pays the hosted service over standard x402 (testnet XLM) and returns its signed report;
  *                             needs AGENT_SECRET (testnet key) and optionally SCOUT_URL
  * Nothing is written to stdout except MCP messages.
@@ -13,6 +14,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { parseAsset, scout } from "./scout.js";
 import { guardTransaction } from "./guard.js";
+import { createFeed, type Feed } from "./feed.js";
 import type { Report } from "./types.js";
 
 const SCOUT_URL = process.env.SCOUT_URL ?? "https://stellar-token-scout.onrender.com";
@@ -25,7 +27,7 @@ export function reportText(r: Report): string {
   return lines.join("\n");
 }
 
-const server = new McpServer({ name: "stellar-token-scout", version: "1.1.0" });
+const server = new McpServer({ name: "stellar-token-scout", version: "1.2.0" });
 
 server.registerTool("check_stellar_asset", {
   title: "Check a Stellar asset for scams",
@@ -42,7 +44,7 @@ server.registerTool("check_stellar_asset", {
 
 server.registerTool("guard_stellar_transaction", {
   title: "Check a Stellar transaction before signing",
-  description: "Pre-sign safety check for a Stellar mainnet transaction envelope (base64 XDR). Finds every asset it touches and checks each one, and flags operations that hand over the account (adding a signer, removing the master key, account merge). Answers allow / review / warn / block with reasons. Call this BEFORE signing any transaction you did not build yourself.",
+  description: "Pre-sign safety check for a Stellar mainnet transaction envelope (base64 XDR). Finds every asset it touches and checks each one, and flags operations that hand over the account (adding a signer, removing the master key, account merge, threshold changes); Soroban contract calls (token approve/transfer) and operations it cannot analyse are never answered with allow. Answers allow / review / warn / block with reasons. Call this BEFORE signing any transaction you did not build yourself.",
   inputSchema: { xdr: z.string().describe("Base64 transaction envelope (unsigned or signed)") },
 }, async ({ xdr }) => {
   try {
@@ -50,6 +52,30 @@ server.registerTool("guard_stellar_transaction", {
     const lines = [`Decision: ${g.decision.toUpperCase()}`, g.summary, "", `Assets (${g.assets.length}):`, ...g.assets.map((a) => `- ${a.asset.code}:${a.asset.issuer} -> ${a.verdict ?? "unverified"}${a.score !== null ? ` (${a.score}/100)` : ""}`)];
     if (g.issues.length) lines.push("", "Operation issues:", ...g.issues.map((i) => `- op #${i.operation} ${i.type} [${i.severity}]: ${i.message}`));
     return { content: [{ type: "text", text: lines.join("\n") }], structuredContent: g as unknown as Record<string, unknown> };
+  } catch (e) {
+    return { isError: true, content: [{ type: "text", text: e instanceof Error ? e.message : String(e) }] };
+  }
+});
+
+const localFeed = createFeed();
+server.registerTool("list_counterfeits", {
+  title: "List live counterfeit Stellar assets",
+  description: "Live list of look-alike issuers of registered Stellar asset codes on mainnet (USDC, PYUSD, AQUA, yXLM, SHX, ...), ranked by how many accounts each reaches, with Stellar Expert scam tags for the top entries. Use it to warn a user, to block-list issuers, or to explain that a code alone (\"USDC\") never identifies an asset.",
+  inputSchema: { code: z.string().optional().describe("Only this asset code, e.g. USDC"), limit: z.number().int().min(1).max(10).optional().describe("Entries per code (default 5)") },
+}, async ({ code, limit }) => {
+  try {
+    let f: Feed;
+    try { const r = await fetch(`${SCOUT_URL}/api/feed`, { signal: AbortSignal.timeout(60_000) }); if (!r.ok) throw new Error(`HTTP ${r.status}`); f = (await r.json()) as Feed; }
+    catch { f = await localFeed.get(); }
+    const brands = f.brands.filter((b) => !code || b.code.toLowerCase() === code.toLowerCase());
+    if (!brands.length) return { isError: true, content: [{ type: "text", text: `No registered brand code ${code}. Known: ${f.brands.map((b) => b.code).join(", ")}` }] };
+    const lines = [`Generated ${f.generatedAt}: ${f.totals.impostorIssuers} look-alike issuers reach ${f.totals.accountsReached} accounts.`];
+    for (const b of brands) {
+      lines.push("", `${b.code}: ${b.impostors} look-alike issuers, ${b.accountsReached} accounts (official: ${b.official.name}, ${b.official.issuer})`);
+      for (const x of b.top.slice(0, limit ?? 5)) lines.push(`- ${x.issuer}: ${x.holders} holders, ${x.claimableBalances} pending airdrops${x.directory ? `, directory: ${x.directory.status}${x.directory.name ? ` (${x.directory.name})` : ""}` : ""}`);
+    }
+    lines.push("", f.note);
+    return { content: [{ type: "text", text: lines.join("\n") }] };
   } catch (e) {
     return { isError: true, content: [{ type: "text", text: e instanceof Error ? e.message : String(e) }] };
   }

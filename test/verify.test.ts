@@ -1,5 +1,5 @@
-import type { AddressInfo } from "node:net";
 import { Keypair } from "@stellar/stellar-sdk";
+import { listen } from "./listen.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import type { Report } from "../src/types.js";
@@ -68,9 +68,8 @@ describe("verify routes", () => {
 
   it("POST /api/verify trusts the server's own key by default; GET /verify serves the page", async () => {
     const app = createApp({ signer, used: { has: () => false, add: () => undefined, delete: () => true, save: () => undefined } as never, indexHtml: "<html>UI</html>", verifyHtml: "<html>VERIFY</html>", scout: async () => report });
-    await new Promise<void>((r) => app.listen(0, "127.0.0.1", r));
+    const base = await listen(app);
     servers.push(app);
-    const base = `http://127.0.0.1:${(app.address() as AddressInfo).port}`;
     expect(await (await fetch(`${base}/verify`)).text()).toContain("VERIFY");
     expect((await fetch(`${base}/api/verify`)).status).toBe(405);
     const post = (body: string) => fetch(`${base}/api/verify`, { method: "POST", headers: { "content-type": "application/json" }, body });

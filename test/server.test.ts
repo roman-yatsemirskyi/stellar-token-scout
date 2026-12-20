@@ -1,5 +1,5 @@
-import type { AddressInfo } from "node:net";
 import { Keypair } from "@stellar/stellar-sdk";
+import { listen } from "./listen.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { createApp, type AppOptions } from "../src/app.js";
 import type { Horizon } from "../src/horizon.js";
@@ -34,9 +34,9 @@ afterEach(() => { for (const s of servers.splice(0)) s.close(); });
 async function start(over: Partial<AppOptions> = {}) {
   const used = new MemUsed();
   const app = createApp({ x402: cfg, signer: Keypair.random(), used, paymentHorizon: paidHorizon(""), indexHtml: "<html>UI</html>", scout: async (a) => fakeReport(a), ...over });
-  await new Promise<void>((r) => app.listen(0, "127.0.0.1", r));
+  const base = await listen(app);
   servers.push(app);
-  return { base: `http://127.0.0.1:${(app.address() as AddressInfo).port}`, used };
+  return { base, used };
 }
 const xpay = (p: object) => ({ "x-payment": Buffer.from(JSON.stringify(p)).toString("base64") });
 

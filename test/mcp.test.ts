@@ -5,13 +5,13 @@ import { Account, Keypair, Networks, Operation, TransactionBuilder } from "@stel
 
 // Starts the real MCP server over stdio, exactly as Claude Code would, and calls tools that need no network.
 describe("MCP server", () => {
-  it("lists the three tools and blocks an account-takeover transaction", async () => {
+  it("lists the four tools and blocks an account-takeover transaction", async () => {
     const transport = new StdioClientTransport({ command: process.execPath, args: ["--import", "tsx", "src/mcp.ts"], env: { ...process.env, AGENT_SECRET: "" } as Record<string, string> });
     const client = new Client({ name: "test", version: "1" });
     await client.connect(transport);
     try {
       const names = (await client.listTools()).tools.map((t) => t.name).sort();
-      expect(names).toEqual(["buy_signed_report", "check_stellar_asset", "guard_stellar_transaction"]);
+      expect(names).toEqual(["buy_signed_report", "check_stellar_asset", "guard_stellar_transaction", "list_counterfeits"]);
 
       const user = Keypair.random().publicKey(), attacker = Keypair.random().publicKey();
       const xdr = new TransactionBuilder(new Account(user, "1"), { fee: "100", networkPassphrase: Networks.PUBLIC }).setTimeout(60)

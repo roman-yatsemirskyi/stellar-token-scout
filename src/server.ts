@@ -2,7 +2,8 @@ import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
-import { createApp, readIndex, readVerify } from "./app.js";
+import { createApp, readFeed, readIndex, readVerify } from "./app.js";
+import { createFeed } from "./feed.js";
 import { registryLookup } from "./verify.js";
 import { Horizon, HORIZON_URLS } from "./horizon.js";
 import { UsedStore } from "./store.js";
@@ -39,5 +40,5 @@ if (!x402std) console.warn("[config] standard x402 route /api/x402/check disable
 const regCfg = registryConfigFromEnv(env);
 const registry = regCfg ? { contractId: regCfg.contractId, record: (r: import("./types.js").Report) => recordOnChain(regCfg, signer, r) } : null;
 
-createApp({ x402: cfg, signer, registry, paymentHorizon: new Horizon(HORIZON_URLS[network]), used, indexHtml: readIndex(root), verifyHtml: readVerify(root), verify: { trusted: [signer.publicKey(), ...(env.ATTESTERS ?? "").split(",").map((k) => k.trim()).filter(Boolean)], lookup: regCfg ? registryLookup(regCfg, signer.publicKey()) : undefined, contractId: regCfg?.contractId }, trustProxy: env.TRUST_PROXY === "1", x402std })
+createApp({ x402: cfg, signer, registry, paymentHorizon: new Horizon(HORIZON_URLS[network]), used, indexHtml: readIndex(root), verifyHtml: readVerify(root), feed: env.FEED === "0" ? null : createFeed(), feedHtml: readFeed(root), verify: { trusted: [signer.publicKey(), ...(env.ATTESTERS ?? "").split(",").map((k) => k.trim()).filter(Boolean)], lookup: regCfg ? registryLookup(regCfg, signer.publicKey()) : undefined, contractId: regCfg?.contractId }, trustProxy: env.TRUST_PROXY === "1", x402std })
   .listen(PORT, () => console.log(`Token Scout on http://localhost:${PORT}  (${cfg ? `payments: stellar-${network} -> ${cfg.payTo}` : "free mode, no payments"})`));
