@@ -54,7 +54,7 @@
     <p>Verdict: <b>likely legit</b> at 75 and above, <b>caution</b> 50 to 74, <b>high risk</b> 25 to 49, <b>likely scam</b> below 25 or with any critical finding.</p>
     <p>Findings marked <i>Could not verify</i> are checks that failed to run (network error, unreachable site). They are never counted as clean and never as a scam signal.</p>
   </details>
-  <p><small>Heuristic due-diligence aid, not financial advice. Agents: use the paid <code>/api/v1/check</code> endpoint (x402-style, pay in XLM on Stellar) for signed machine-readable reports.</small></p>
+  <p><small>Heuristic due-diligence aid, not financial advice. For AI agents: an MCP server (<code>src/mcp.ts</code>), a pre-sign transaction guard (<code>POST /api/free/guard</code>), and signed reports paid over standard x402 on Stellar (<code>GET /api/x402/check</code>). <a href="https://github.com/roman-yatsemirskyi/stellar-token-scout">Source and docs</a>.</small></p>
 </main>
 <script>
 const EXAMPLES = [
