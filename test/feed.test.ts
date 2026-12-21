@@ -36,10 +36,27 @@ describe("counterfeit feed", () => {
     const feed = createFeed({
       horizon: horizon(() => [rec("USDC", FAKE1, 10), rec("USDC", FAKE2, 5)]),
       directory: async (i) => { if (i === FAKE2) throw new Error("down"); return { address: i, name: "Fake Asset", tags: ["malicious"] }; },
+      retryDelayMs: 0,
     });
     const top = (await feed.get()).brands.find((b) => b.code === "USDC")!.top;
     expect(top[0].directory).toMatchObject({ status: "flagged", name: "Fake Asset" });
     expect(top[1].directory).toMatchObject({ status: "unknown" });
+  });
+
+  it("retries directory misses once, slowly, and reuses the last known status when the directory is down later", async () => {
+    let calls = 0, down = false;
+    const feed = createFeed({
+      horizon: horizon(() => [rec("USDC", FAKE1, 10)]), ttlMs: 0, retryDelayMs: 0,
+      directory: async (i) => { calls++; if (down || calls === 1) throw new Error("429"); return { address: i, name: "Fake Asset", tags: ["malicious"] }; },
+    });
+    expect((await feed.get()).brands.find((b) => b.code === "USDC")!.top[0].directory).toMatchObject({ status: "flagged" });
+    expect(calls).toBe(2);
+    down = true;
+    const before = calls;
+    await feed.get(); // starts a refresh while serving the old snapshot
+    await new Promise((r) => setTimeout(r, 30));
+    expect(calls).toBe(before + 1); // the refresh failed once and reused the last known status instead of retrying
+    expect((await feed.get()).brands.find((b) => b.code === "USDC")!.top[0].directory).toMatchObject({ status: "flagged" });
   });
 
   it("caches for the TTL and marks issuers that appear after the first snapshot as new", async () => {

@@ -1,7 +1,7 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { listen } from "./listen.js";
 import { afterEach, describe, expect, it } from "vitest";
-import { createApp } from "../src/app.js";
+import { createApp, readVerifySample } from "../src/app.js";
 import type { Report } from "../src/types.js";
 import { attest } from "../src/x402.js";
 import { verifyReport, type OnChainRecord } from "../src/verify.js";
@@ -79,5 +79,17 @@ describe("verify routes", () => {
     expect(ok).toMatchObject({ valid: true });
     const foreign = await (await post(JSON.stringify({ report, attestation: attest(report, Keypair.random()) }))).json();
     expect(foreign.summary).toMatch(/^NOT TRUSTED/);
+  });
+
+  it("the shipped sample (a real paid report) verifies offline, is served at /api/verify/sample, and fails once its score is changed", async () => {
+    const sample = JSON.parse(readVerifySample(process.cwd())());
+    const trusted = ["GBWJO4YPXNEP5W45TILH2DW3BRXAQPG2JOC2F2B7K2EJRZ2JFFYGHNG2"];
+    expect((await verifyReport(sample, { trusted })).valid).toBe(true);
+    const bad = structuredClone(sample); bad.report.score = 100;
+    expect((await verifyReport(bad, { trusted })).summary).toMatch(/^INVALID/);
+    const app = createApp({ signer, used: { has: () => false, add: () => undefined, delete: () => true, save: () => undefined } as never, indexHtml: "x", verifySample: readVerifySample(process.cwd()), scout: async () => report });
+    const base = await listen(app);
+    servers.push(app);
+    expect((await (await fetch(`${base}/api/verify/sample`)).json()).attestation.sha256).toBe(sample.attestation.sha256);
   });
 });

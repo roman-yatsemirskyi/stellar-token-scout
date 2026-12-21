@@ -15,6 +15,7 @@
   label { display:block; font-weight:600; margin-bottom:6px; }
   textarea { width:100%; min-height:220px; background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:12px; font:13px/1.4 ui-monospace, Consolas, monospace; }
   button { background:#3f5fe0; color:#fff; border:0; border-radius:8px; padding:10px 18px; font-size:16px; font-weight:600; cursor:pointer; margin-top:10px; }
+  button.alt { background:transparent; border:1px solid #3f5fe0; color:#c9d4ff; margin-left:8px; }
   button:disabled { opacity:.6; cursor:wait; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin:16px 0; }
   .big { font-size:20px; font-weight:700; margin:0 0 8px; }
@@ -28,16 +29,30 @@
 <body>
 <main>
   <h1>Verify a Token Scout report</h1>
-  <p class="sub">Paste the JSON returned by the paid route (<code>/api/x402/check</code>). The checks below show whether the report is unmodified, signed by a Token Scout key, and recorded on-chain in the Soroban attestation registry.</p>
+  <p class="sub">Paste the JSON returned by the paid route (<code>/api/x402/check</code>), or load a real paid report with the button below. The checks below show whether the report is unmodified, signed by a Token Scout key, and recorded on-chain in the Soroban attestation registry.</p>
   <label for="j">Paid report JSON</label>
   <textarea id="j" spellcheck="false" placeholder='{"report": {...}, "attestation": {"alg": "ed25519", "publicKey": "G...", "sha256": "...", "signature": "..."}}'></textarea>
-  <button id="go" type="button">Verify</button>
+  <button id="go" type="button">Verify</button><button id="sample" class="alt" type="button">Load a real paid report</button><button id="tamper" class="alt" type="button" disabled>Change its score to 100</button>
   <div id="out" role="status" aria-live="polite"></div>
   <p><small>Verification runs on this server so it can read the Soroban registry. You can also check it yourself: the SHA-256 of <code>JSON.stringify(report)</code> must equal <code>attestation.sha256</code>, the Ed25519 signature must verify with <code>attestation.publicKey</code> (see <code>verifyAttestation</code> in the source), and the contract's <code>get(report_hash)</code> returns the on-chain record. <a href="/">Back to the scanner</a> · <a href="https://github.com/roman-yatsemirskyi/stellar-token-scout">Source</a></small></p>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+$("sample").onclick = async () => {
+  const out = $("out");
+  try {
+    const r = await fetch("/api/verify/sample", { signal: AbortSignal.timeout(30000) });
+    if (!r.ok) throw new Error("Could not load the sample (HTTP " + r.status + ")");
+    $("j").value = JSON.stringify(await r.json(), null, 1);
+    $("tamper").disabled = false;
+    out.replaceChildren(el("p", "", "Loaded a report bought over x402 on testnet (eDESCRIPT, 2026-12-20). Press Verify."));
+  } catch (e) { const p = el("p", "err", String(e.message || e)); p.setAttribute("role", "alert"); out.replaceChildren(p); }
+};
+$("tamper").onclick = () => {
+  try { const d = JSON.parse($("j").value); d.report.score = 100; $("j").value = JSON.stringify(d, null, 1); $("out").replaceChildren(el("p", "", "Changed report.score to 100, as a scammer would. Press Verify.")); }
+  catch { const p = el("p", "err", "Load or paste a report first."); p.setAttribute("role", "alert"); $("out").replaceChildren(p); }
+};
 $("go").onclick = async () => {
   const out = $("out"); out.replaceChildren(el("p", "", "Verifying..."));
   let body;

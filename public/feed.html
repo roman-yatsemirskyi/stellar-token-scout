@@ -25,7 +25,8 @@
   .tag.flagged { background:#5a1d1d; } .tag.identified { background:#0f3d2e; } .tag.unlisted, .tag.unknown { background:#2c3560; }
   .wrap { overflow-x:auto; } .nowrap { white-space:nowrap; } .muted { color:var(--mute); }
   .err { color:var(--bad); }
-  @media (max-width: 560px) { h1 { font-size:24px; } .stat b { font-size:24px; } }
+  td code { white-space:nowrap; overflow-wrap:normal; }
+  @media (max-width: 560px) { h1 { font-size:24px; } .stat b { font-size:24px; } .card { padding:12px 10px; } table { font-size:13px; } th, td { padding:6px 4px; } .lnk { display:none; } }
 </style>
 </head>
 <body>
@@ -55,13 +56,14 @@ const n = (x) => Number(x).toLocaleString("en-US");
       card.append(el("h2", "", b.code + ": " + n(b.impostors) + " look-alike issuer" + (b.impostors === 1 ? "" : "s") + ", " + n(b.accountsReached) + " trustlines"));
       const off = el("p", "sub"); off.append("Official: " + b.official.name + " (" + b.official.domain + ") ", el("code", "", b.official.issuer)); card.append(off);
       const wrap = el("div", "wrap"), t = el("table"), head = el("tr");
-      for (const [h, c] of [["Issuer", ""], ["Holders", "num"], ["Airdrops", "num"], ["Directory", ""], ["", ""]]) { const th = el("th", c, h); th.scope = "col"; head.append(th); }
+      for (const [h, c] of [["Issuer", ""], ["Holders", "num"], ["Airdrops", "num"], ["Directory", ""], ["", "lnk"]]) { const th = el("th", c, h); th.scope = "col"; head.append(th); }
       t.append(head);
       for (const f of b.top) {
         const tr = el("tr");
         const dir = el("td"); if (f.directory) { dir.append(el("span", "tag " + f.directory.status, f.directory.status.toUpperCase()), " " + (f.directory.name || "")); } else dir.append(el("span", "muted", "not checked"));
-        const link = el("td", "nowrap"); const a = el("a", "", "full report"); a.href = "/?asset=" + encodeURIComponent(f.code + ":" + f.issuer); link.append(a);
-        const iss = el("td"); const c = el("code", "", f.issuer.slice(0, 6) + "\u2026" + f.issuer.slice(-6)); c.title = f.issuer; iss.append(c);
+        const href = "/?asset=" + encodeURIComponent(f.code + ":" + f.issuer);
+        const link = el("td", "nowrap lnk"); const a = el("a", "", "full report"); a.href = href; link.append(a);
+        const iss = el("td"); const ia = el("a"); ia.href = href; ia.title = "Full report for " + f.issuer; ia.append(el("code", "", f.issuer.slice(0, 6) + "\u2026" + f.issuer.slice(-6))); iss.append(ia);
         tr.append(iss, el("td", "num", n(f.holders)), el("td", "num", n(f.claimableBalances)), dir, link);
         t.append(tr);
       }

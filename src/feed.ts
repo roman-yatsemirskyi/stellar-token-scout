@@ -46,7 +46,11 @@ async function allIssuers(h: Horizon, code: string): Promise<any[]> {
   return out;
 }
 
-export function createFeed(opts: { horizon?: Horizon; ttlMs?: number; now?: () => Date; directory?: ((issuer: string) => Promise<DirectoryEntry | null>) | false } = {}) {
+export function createFeed(opts: { horizon?: Horizon; ttlMs?: number; now?: () => Date; directory?: ((issuer: string) => Promise<DirectoryEntry | null>) | false; retryDelayMs?: number } = {}) {
+  const retryDelay = opts.retryDelayMs ?? 400;
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  /** Last known directory status per issuer, reused when a later lookup fails. */
+  const dirSeen = new Map<string, NonNullable<Impostor["directory"]>>();
   const dirFn = opts.directory === false ? null : opts.directory ?? ((i: string) => fetchDirectory(i));
   const h = opts.horizon ?? new Horizon(HORIZON_URLS.public, { retries: 2 });
   const ttl = opts.ttlMs ?? 30 * 60_000;
@@ -78,14 +82,16 @@ export function createFeed(opts: { horizon?: Horizon; ttlMs?: number; now?: () =
     first = false;
     if (dirFn) {
       const look = brands.flatMap((b) => b.top.slice(0, DIRECTORY_TOP));
-      for (let k = 0; k < look.length; k += 5) {
-        await Promise.all(look.slice(k, k + 5).map(async (f) => {
-          try {
-            const e = await dirFn(f.issuer);
-            f.directory = !e ? { status: "unlisted" } : isFlagged(e) ? { status: "flagged", name: e.name, tags: e.tags } : e.name ? { status: "identified", name: e.name, tags: e.tags } : { status: "unlisted" };
-          } catch { f.directory = { status: "unknown" }; }
-        }));
-      }
+      const lookup = async (f: Impostor) => {
+        try {
+          const e = await dirFn(f.issuer);
+          f.directory = !e ? { status: "unlisted" } : isFlagged(e) ? { status: "flagged", name: e.name, tags: e.tags } : e.name ? { status: "identified", name: e.name, tags: e.tags } : { status: "unlisted" };
+          dirSeen.set(f.issuer, f.directory);
+        } catch { f.directory = dirSeen.get(f.issuer) ?? { status: "unknown" }; }
+      };
+      for (let k = 0; k < look.length; k += 5) await Promise.all(look.slice(k, k + 5).map(lookup));
+      // The directory rate-limits bursts: retry the misses one at a time, slower, before publishing the snapshot.
+      for (const f of look.filter((x) => x.directory?.status === "unknown")) { await sleep(retryDelay); await lookup(f); }
     }
     brands.sort((a, b) => b.accountsReached - a.accountsReached);
     return {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Account, Asset, Keypair, LiquidityPoolAsset, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { guardTransaction } from "../src/guard.js";
 import type { AssetRef, Report, Verdict } from "../src/types.js";
 
@@ -27,9 +27,17 @@ describe("pre-sign guard", () => {
     expect(r.assets[0]).toMatchObject({ asset: { code: "USDC", issuer: FAKE }, operations: [0] });
   });
 
-  it("allows a payment in a legitimate asset", async () => {
+  it("blocks a trustline to a liquidity pool that contains a counterfeit asset (both pool assets are scouted)", async () => {
+    const pool = new LiquidityPoolAsset(Asset.native(), new Asset("USDC", FAKE), 30);
+    const r = await guardTransaction(build(Operation.changeTrust({ asset: pool })), { scout });
+    expect(r.decision).toBe("block");
+    expect(r.assets.map((a) => a.asset.issuer)).toEqual([FAKE]);
+  });
+
+  it("allows a payment in a legitimate asset, and says recipients and amounts are not judged", async () => {
     const r = await guardTransaction(build(Operation.payment({ destination: attacker, asset: new Asset("USDC", REAL), amount: "5" })), { scout });
     expect(r.decision).toBe("allow");
+    expect(r.summary).toMatch(/does not judge recipients or amounts/);
   });
 
   it("collects every asset of a path payment once (send, path, destination)", async () => {

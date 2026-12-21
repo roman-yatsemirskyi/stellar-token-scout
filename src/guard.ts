@@ -1,4 +1,4 @@
-import { Address, Asset, FeeBumpTransaction, Networks, TransactionBuilder, type Transaction } from "@stellar/stellar-sdk";
+import { Address, Asset, FeeBumpTransaction, LiquidityPoolAsset, Networks, TransactionBuilder, type Transaction } from "@stellar/stellar-sdk";
 
 type Operation = Transaction["operations"][number];
 import type { AssetRef, Report, Verdict } from "./types.js";
@@ -40,7 +40,12 @@ function assetsOf(op: Operation): Asset[] {
     case "payment": case "createClaimableBalance": case "clawback": out.push(o.asset); break;
     case "pathPaymentStrictSend": case "pathPaymentStrictReceive": out.push(o.sendAsset, o.destAsset, ...((o.path as unknown[]) ?? [])); break;
     case "manageSellOffer": case "manageBuyOffer": case "createPassiveSellOffer": out.push(o.selling, o.buying); break;
-    case "changeTrust": out.push(o.line); break;
+    case "changeTrust": {
+      // A trustline to a liquidity pool share holds BOTH pool assets, so scout both of them.
+      const line = o.line;
+      if (line instanceof LiquidityPoolAsset) out.push(line.assetA, line.assetB); else out.push(line);
+      break;
+    }
     case "allowTrust": break;
     default: break;
   }
@@ -154,7 +159,7 @@ export async function guardTransaction(xdr: string, opts: { network?: "public" |
   for (const x of issues.filter((x) => x.severity === "critical")) parts.push(x.message);
   for (const a of bad) parts.push(`${a.asset.code} (${a.asset.issuer.slice(0, 6)}...${a.asset.issuer.slice(-4)}) is rated ${a.verdict} (${a.score}/100): ${a.reasons[0] ?? "see report"}.`);
   for (const a of assets.filter((a) => a.verdict === null)) parts.push(`${a.asset.code} could not be checked (${a.error}); treat as unverified.`);
-  const head = { allow: "OK to sign: no risk signals found.", review: "Review before signing.", warn: "Warning: high risk, do not sign unless you are sure.", block: "Do NOT sign this transaction." }[decision];
+  const head = { allow: "No risk signals found in the assets or operations. The guard does not judge recipients or amounts: check who receives what before signing.", review: "Review before signing.", warn: "Warning: high risk, do not sign unless you are sure.", block: "Do NOT sign this transaction." }[decision];
   if (seen.size > list.length) parts.push(`Only the first ${list.length} of ${seen.size} assets were checked; the rest are unverified.`);
   for (const x of issues.filter((x) => x.severity !== "critical")) parts.push(x.message);
   return { decision, summary: [head, ...parts].join(" "), source: tx.source, operations: tx.operations.length, assets, issues };

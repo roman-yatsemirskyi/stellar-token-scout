@@ -31,6 +31,8 @@ export interface AppOptions {
   verify?: Partial<VerifyOptions>;
   /** HTML of the /verify page. */
   verifyHtml?: string | (() => string);
+  /** A real paid report (JSON text) served at GET /api/verify/sample so anyone can try /verify without paying. */
+  verifySample?: string | (() => string);
   /** Live counterfeit feed (GET /api/feed) and its page (/feed). */
   feed?: { get(): Promise<Feed> } | null;
   feedHtml?: string | (() => string);
@@ -79,6 +81,10 @@ export function createApp(opts: AppOptions): Server {
     if (url.pathname === "/verify" && opts.verifyHtml) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       return res.end(typeof opts.verifyHtml === "function" ? opts.verifyHtml() : opts.verifyHtml);
+    }
+    if (url.pathname === "/api/verify/sample" && opts.verifySample) {
+      res.writeHead(200, { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "public, max-age=3600" });
+      return res.end(typeof opts.verifySample === "function" ? opts.verifySample() : opts.verifySample);
     }
     if (url.pathname === "/feed" && opts.feedHtml) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
@@ -207,4 +213,5 @@ function readBody(req: IncomingMessage, max: number): Promise<string> {
 
 export const readIndex = (root: string) => () => readFileSync(`${root}/public/index.html`, "utf8");
 export const readVerify = (root: string) => () => readFileSync(`${root}/public/verify.html`, "utf8");
+export const readVerifySample = (root: string) => () => readFileSync(`${root}/docs/samples/paid-report-edescript.json`, "utf8");
 export const readFeed = (root: string) => () => readFileSync(`${root}/public/feed.html`, "utf8");

@@ -1,6 +1,6 @@
 # Stellar Token Scout
 
-**A scam-asset checker for Stellar that AI agents can call, pay for over standard x402, and use to vet a transaction before signing it.**
+**A live feed of counterfeit Stellar assets, a scam check and a pre-sign guard that AI agents call over MCP and pay for with standard x402, and signed reports anyone can verify against their Soroban record.**
 
 Anyone can issue a token called `USDC` on Stellar. Token Scout takes a `CODE:ISSUER` pair and answers: *is this the real thing, a look-alike, or a rug-pull setup?* It reads the ledger through Horizon, checks the issuer against the Stellar Expert directory of reported scams, verifies the issuer's `stellar.toml` (SEP-1), simulates selling the asset for XLM, and returns a 0-100 score with plain-English reasons.
 
@@ -12,11 +12,11 @@ Built for **Stellar Hacks: Full Orbit**.
 |---|---|
 | [`/`](https://stellar-token-scout.onrender.com) | Scanner: paste `CODE:ISSUER`, get a 0-100 score with every reason |
 | [`/feed`](https://stellar-token-scout.onrender.com/feed) | **Counterfeits live now**: every look-alike issuer of USDC, PYUSD, AQUA, yXLM, SHX... on mainnet, ranked by holders plus pending airdrops, with Stellar Expert scam tags |
-| [`/verify`](https://stellar-token-scout.onrender.com/verify) | **Verify a paid report**: hash, Ed25519 signature, trusted attester and the Soroban record, all checked in one click |
+| [`/verify`](https://stellar-token-scout.onrender.com/verify) | **Verify a paid report**: hash, Ed25519 signature, trusted attester and the Soroban record, all checked in one click. The page can load a real paid report and tamper with it, so you can try it without paying |
 | `POST /api/free/guard` | Pre-sign guard: `allow` / `review` / `warn` / `block` for a transaction envelope |
 | `GET /api/x402/check` | Paid signed report over standard x402 (testnet) |
 
-On 2026-12-21 the feed counted about 1,500 look-alike issuers of registered codes, with about 176,000 trustlines to them (one account can hold several, so this is not a count of unique accounts). Of the five most-held fake USDC issuers, all five are already tagged as scams in the Stellar Expert directory, which independently confirms what the feed catches.
+On 2026-12-21 the feed counted about 1,500 look-alike issuers of registered codes, with about 176,000 trustlines to them (one account can hold several, so this is not a count of unique accounts). Of the top five fake USDC issuers in the feed (ranked by holders plus pending airdrops), all five are already tagged as scams in the Stellar Expert directory, which independently confirms what the feed catches.
 
 ![Fake USDC flagged as a scam](docs/screenshots/fake-usdc.png)
 
@@ -45,7 +45,7 @@ Want the web UI instead? `npm run serve` and open <http://localhost:8787> (works
 | Hackathon | Stellar Hacks: Full Orbit (DoraHacks) |
 | Repository | <https://github.com/roman-yatsemirskyi/stellar-token-scout> (public, MIT) |
 | **Claude Code as the agent** (MCP): refused a drainer transaction, then paid over x402, 2026-12-20 22:22 UTC | settlement [`b4562148...b5692`](https://stellar.expert/explorer/testnet/tx/b4562148eefdfac39bf8923a65a2e21ccdd41588470bbfb8a79d6284272b5692), Soroban record 5 s later [`de0c0189...e4f4`](https://stellar.expert/explorer/testnet/tx/de0c018927220d91e878d65f5e8dc360c3f8c2ee49e8b552f0751bbf36cef4e4); transcript in [`docs/samples/claude-code-agent-run.md`](docs/samples/claude-code-agent-run.md) |
-| **Paid report you can verify yourself**, 2026-12-20 22:56 UTC | settlement [`48ab231c...2750c`](https://stellar.expert/explorer/testnet/tx/48ab231c2b70ed8a2d5506f6a555036713e5634b9b8ce9e26f824c0c5502750c); the full response is [`docs/samples/paid-report-edescript.json`](docs/samples/paid-report-edescript.json): paste it into [/verify](https://stellar-token-scout.onrender.com/verify) and it shows VALID with the on-chain record; change one number and it shows INVALID |
+| **Paid report you can verify yourself**, 2026-12-20 22:56 UTC | settlement [`48ab231c...2750c`](https://stellar.expert/explorer/testnet/tx/48ab231c2b70ed8a2d5506f6a555036713e5634b9b8ce9e26f824c0c5502750c); the full response is [`docs/samples/paid-report-edescript.json`](docs/samples/paid-report-edescript.json): or press "Load a real paid report" on [/verify](https://stellar-token-scout.onrender.com/verify): it shows VALID with the on-chain record; change one number and it shows INVALID |
 | Demo video | _link added with the submission_ |
 | Earlier proofs | See "On-chain proof" below (first payment 2026-12-14, legacy route, contract deploy) |
 | Live demo | <https://stellar-token-scout.onrender.com> (free instance; the first request after idling can take about a minute) |
@@ -55,7 +55,7 @@ Want the web UI instead? `npm run serve` and open <http://localhost:8787> (works
 
 **Real (verified against live networks):** all Horizon reads (mainnet), the Stellar Expert directory lookup, `stellar.toml` fetching, the exit simulation, the scoring, the standard x402 flow settled on Stellar **testnet** through Soroban, the legacy memo-payment flow, the MCP server driven by a real Claude Code session, the Ed25519 attestations and their verification against the Soroban registry, and the counterfeit feed (live Horizon and directory data).
 
-**Mocked only in the offline unit tests:** Horizon responses and `stellar.toml` (`npm test`, 187 tests, deterministic; the MCP test starts the real server over stdio). The live suite (`npm run test:live`, 5 tests) hits real mainnet.
+**Mocked only in the offline unit tests:** Horizon responses and `stellar.toml` (`npm test`, 190 tests, deterministic; the MCP test starts the real server over stdio). The live suite (`npm run test:live`, 5 tests) hits real mainnet.
 
 **Not built / honest gaps:**
 - The Soroban attestation registry is deployed on **testnet only** (see below), not on mainnet. The live demo records every paid report there; the contract does not judge who is a trustworthy attester, so a verifier must check that the stored `attester` is the published key (see "Trust model").
@@ -119,8 +119,11 @@ npm run check -- USDC GDXCM4ASYQJMNLEXO7NO2BLGXB2FQBHH6AXBQEDIWCGPPAKCZVYEUSDC -
 # exit codes: 0 legit, 1 caution, 3 high-risk/scam, 2 usage error (with a specific message)
 
 # 2. Tests
-npm test            # 187 offline tests (mocked Horizon, in-process HTTP server)
+npm test            # 190 offline tests (mocked Horizon, in-process HTTP server)
 npm run test:live   # 5 tests against real mainnet assets
+npm run typecheck   # tsc --noEmit
+(cd contracts/attestation-registry && cargo test)   # 7 Soroban contract tests
+# CI (.github/workflows/ci.yml) runs typecheck, the offline tests and cargo test on every push.
 
 # 3. Web UI + free API: no configuration needed
 npm run serve       # http://localhost:8787
@@ -147,11 +150,11 @@ Most Stellar wallet thefts are not fake tokens alone: a phishing "airdrop claim"
 | Any asset rated likely scam / high risk | `block` / `warn` |
 | Soroban call to `approve`, `transfer`, `transfer_from`, `burn` (can move or delegate your tokens) | `warn`, naming the contract and function |
 | Signature threshold change, signer removed | `warn` |
-| Any other Soroban call, liquidity-pool, sponsorship, trustline-flag or other operation the guard does not analyse | `review`, never `allow` |
+| Any other Soroban call, liquidity-pool deposit or withdrawal, sponsorship, trustline-flag or other operation the guard does not analyse | `review`, never `allow` |
 | An asset that could not be checked, or more than 20 assets (the rest are unverified) | `review` |
 | Only payments, path payments, offers, trustlines and claimable balances in assets rated likely legit | `allow` |
 
-Every non-native asset is scouted (trustlines, payments, path payments and their hops, offers, claimable balances), five at a time.
+Every non-native asset is scouted (trustlines, including both assets of a liquidity-pool trustline, payments, path payments and their hops, offers, claimable balances), five at a time. The guard judges assets and operations, not recipients or amounts: an `allow` says so, and a plain XLM payment to any address is `allow`.
 
 ## Counterfeits live now
 
@@ -247,9 +250,10 @@ Caveats: based on the vendors' public pages as of 2026-12-20; Blockaid, GoPlus a
 
 | Project | Strongest point | What Token Scout adds |
 |---|---|---|
-| [Fizzl13/presign-guard](https://github.com/Fizzl13/presign-guard) | Mature multi-chain pre-sign service with x402 payments accepted on Stellar mainnet (USDC) and a public `/v1/verify` | A risk score for the Stellar *asset* itself (issuer flags, SEP-1, exit simulation, directory), not only fake Circle stablecoins in a transaction; Ed25519 attestations recorded on Soroban |
+| [Fizzl13/presign-guard](https://github.com/Fizzl13/presign-guard) | Mature multi-chain pre-sign service with x402 payments accepted on Stellar mainnet (USDC) and a public `/v1/verify` for its own EIP-191-signed answers | A risk score for the Stellar *asset* itself (issuer flags, SEP-1, exit simulation, directory), not only fake Circle stablecoins in a transaction; Ed25519 attestations recorded on Soroban |
 | [use-assay/Assay](https://github.com/use-assay/Assay) | The deepest issuer-capability model (clawback/freeze from ledger, SEP-1, formal verification) and a Soroban safety gate | A hosted service any agent can call or pay for, MCP tools, a pre-sign guard, counterfeit detection by code, the live feed |
 | [Apihpih96/stellar-asset-radar](https://github.com/Apihpih96/stellar-asset-radar) | Control/trust scores written on-chain via x402, plus a vault contract that refuses risky deposits | A live hosted demo, MCP, the pre-sign guard, exit simulation, the counterfeit feed, public verification |
+| [DimasFrR/stellar-scout](https://github.com/DimasFrR/stellar-scout) | A CLI that lists every issuer of the same code, ranks them by holders and remembers which it has already seen | A hosted, always-current feed with an API and an MCP tool, Stellar Expert tags on the top entries, a full report one click away |
 | [dev-enoch/guard402](https://github.com/dev-enoch/guard402) | Live demo with standard x402 (USDC) and a local-language verdict | 25 registered issuers plus the directory instead of 3, `stellar.toml` content checks, signed and recorded results |
 | OrbitGuard family ([YUELHE](https://github.com/YUELHE/orbitguard-x402), [boowenchen](https://github.com/boowenchen/stellar-orbitguard), ...) | Spending limits and Soroban auth-entry firewalls for agent wallets | Complementary: they limit *how much* an agent spends, Token Scout says *what* it is about to buy or sign |
 
@@ -268,12 +272,12 @@ As far as we could find, nobody else publishes a live list of counterfeit issuer
 
 - Data: [Stellar Horizon](https://developers.stellar.org/docs/data/apis/horizon) (mainnet and testnet), the public [Stellar Expert directory](https://stellar.expert/directory) (`api.stellar.expert/explorer/directory`), issuers' `stellar.toml` files ([SEP-1](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0001.md)), Soroban RPC (testnet).
 - The 25-issuer registry in `src/known.ts` was selected from Stellar Expert's top-rated assets on 2026-12-15; each issuer's on-chain `home_domain` was checked against Horizon and is re-checked by `npm run test:live`.
-- Libraries: `@stellar/stellar-sdk` 17.5 (Apache-2.0), `@x402/core`, `@x402/fetch`, `@x402/stellar` 2.34 (Apache-2.0), `@modelcontextprotocol/sdk` 1.32 (MIT), `zod` 4 (MIT), `smol-toml` 1.9 (BSD-3-Clause); contract: `soroban-sdk` 23; dev: TypeScript, tsx, vitest.
+- Libraries: `@stellar/stellar-sdk` 17.5 (Apache-2.0), `@x402/core`, `@x402/fetch`, `@x402/stellar` 2.34 (Apache-2.0), `@modelcontextprotocol/sdk` 1.32 (MIT), `zod` 4 (MIT), `smol-toml` 1.9 (BSD-3-Clause); contract: `soroban-sdk` 23 (Apache-2.0); dev: TypeScript, tsx, vitest.
 - Narration in the demo video: Microsoft Edge text-to-speech (voice en-US-AndrewNeural).
 
 ## AI disclosure
 
-This project was designed and written with the help of an AI coding assistant (Claude, by Anthropic), directed and reviewed by the team. All code was written during the hackathon window; see the git history. Tests were run against live Stellar mainnet and testnet, and the transaction above was produced by the demo script.
+This project was designed and written with the help of an AI coding assistant (Claude, by Anthropic), directed and reviewed by the author. All code was written during the hackathon window; see the git history. Tests were run against live Stellar mainnet and testnet, and the transaction above was produced by the demo script.
 
 ## License
 
