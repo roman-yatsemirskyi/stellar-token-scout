@@ -87,6 +87,8 @@ describe("verify routes", () => {
     expect((await verifyReport(sample, { trusted })).valid).toBe(true);
     const bad = structuredClone(sample); bad.report.score = 100;
     expect((await verifyReport(bad, { trusted })).summary).toMatch(/^INVALID/);
+    const badOnChain = await verifyReport(bad, { trusted, lookup: async () => null, contractId: "C" });
+    expect(badOnChain.checks.find((c) => c.name === "Recorded on-chain")?.detail).toMatch(/no longer matches/);
     const app = createApp({ signer, used: { has: () => false, add: () => undefined, delete: () => true, save: () => undefined } as never, indexHtml: "x", verifySample: readVerifySample(process.cwd()), scout: async () => report });
     const base = await listen(app);
     servers.push(app);

@@ -48,7 +48,9 @@ export async function verifyReport(input: { report?: unknown; attestation?: Part
     try {
       onChain = await opts.lookup(digest);
       if (!onChain) {
-        checks.push({ name: "Recorded on-chain", ok: false, detail: `No record for this hash in Soroban contract ${opts.contractId}. Records are written a few seconds after the report is issued; try again shortly.` });
+        checks.push({ name: "Recorded on-chain", ok: false, detail: hashOk
+          ? `No record for this hash in Soroban contract ${opts.contractId}. Records are written a few seconds after the report is issued; try again shortly.`
+          : `No record for this report's hash in Soroban contract ${opts.contractId}: genuine reports are recorded under their own hash, and this report no longer matches the one that was signed.` });
       } else {
         const r = report as Report;
         const same = onChain.score === r.score && onChain.verdict === toSymbol(String(r.verdict)) && onChain.attester === a.publicKey;
