@@ -31,7 +31,7 @@
 <body>
 <main>
   <h1>Counterfeits live now</h1>
-  <p class="sub">Every other issuer of a registered Stellar asset code (USDC, PYUSD, AQUA, yXLM...) on mainnet, ranked by how many accounts it reaches. Rebuilt from Horizon every 30 minutes; each top entry is cross-checked against the Stellar Expert directory. <a href="/">Back to the scanner</a></p>
+  <p class="sub">Every other issuer of a registered Stellar asset code (USDC, PYUSD, AQUA, yXLM...) on mainnet, ranked by holders plus pending airdrops. Rebuilt from Horizon every 30 minutes; each top entry is cross-checked against the Stellar Expert directory. <a href="/">Back to the scanner</a></p>
   <div id="out" role="status" aria-live="polite"><p>Loading the live feed from Stellar mainnet (about 10 seconds on the first load)...</p></div>
   <p><small>JSON: <a href="/api/feed"><code>/api/feed</code></a>. Same code, different issuer: most are counterfeits, but open the full report before acting. Directory tags come from the public <a href="https://stellar.expert/directory">Stellar Expert directory</a>. <a href="https://github.com/roman-yatsemirskyi/stellar-token-scout">Source</a></small></p>
 </main>
@@ -47,12 +47,12 @@ const n = (x) => Number(x).toLocaleString("en-US");
     if (!r.ok) throw new Error(d.error || "HTTP " + r.status);
     const root = el("div");
     const stats = el("div", "stats");
-    for (const [v, label] of [[n(d.totals.impostorIssuers), "look-alike issuers of registered codes"], [n(d.totals.accountsReached), "accounts hold a trustline to one"], [n(d.totals.pendingClaimableBalances), "unclaimed 'airdrop' balances waiting in wallets"]]) { const s = el("div", "stat"); s.append(el("b", "", v), el("span", "", label)); stats.append(s); }
+    for (const [v, label] of [[n(d.totals.impostorIssuers), "look-alike issuers of registered codes"], [n(d.totals.accountsReached), "trustlines to them (one account can hold several)"], [n(d.totals.pendingClaimableBalances), "unclaimed 'airdrop' balances waiting in wallets"]]) { const s = el("div", "stat"); s.append(el("b", "", v), el("span", "", label)); stats.append(s); }
     root.append(stats, el("p", "sub", "Generated " + new Date(d.generatedAt).toUTCString() + (d.errors.length ? ". Some codes could not be read: " + d.errors.join("; ") : "")));
     for (const b of d.brands) {
       if (!b.impostors) continue;
       const card = el("div", "card");
-      card.append(el("h2", "", b.code + ": " + n(b.impostors) + " look-alike issuer" + (b.impostors === 1 ? "" : "s") + ", " + n(b.accountsReached) + " accounts"));
+      card.append(el("h2", "", b.code + ": " + n(b.impostors) + " look-alike issuer" + (b.impostors === 1 ? "" : "s") + ", " + n(b.accountsReached) + " trustlines"));
       const off = el("p", "sub"); off.append("Official: " + b.official.name + " (" + b.official.domain + ") ", el("code", "", b.official.issuer)); card.append(off);
       const wrap = el("div", "wrap"), t = el("table"), head = el("tr");
       for (const [h, c] of [["Issuer", ""], ["Holders", "num"], ["Airdrops", "num"], ["Directory", ""], ["", ""]]) { const th = el("th", c, h); th.scope = "col"; head.append(th); }

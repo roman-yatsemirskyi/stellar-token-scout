@@ -60,7 +60,7 @@ server.registerTool("guard_stellar_transaction", {
 const localFeed = createFeed();
 server.registerTool("list_counterfeits", {
   title: "List live counterfeit Stellar assets",
-  description: "Live list of look-alike issuers of registered Stellar asset codes on mainnet (USDC, PYUSD, AQUA, yXLM, SHX, ...), ranked by how many accounts each reaches, with Stellar Expert scam tags for the top entries. Use it to warn a user, to block-list issuers, or to explain that a code alone (\"USDC\") never identifies an asset.",
+  description: "Live list of look-alike issuers of registered Stellar asset codes on mainnet (USDC, PYUSD, AQUA, yXLM, SHX, ...), ranked by holders plus pending airdrops, with Stellar Expert scam tags for the top entries. Use it to warn a user, to block-list issuers, or to explain that a code alone (\"USDC\") never identifies an asset.",
   inputSchema: { code: z.string().optional().describe("Only this asset code, e.g. USDC"), limit: z.number().int().min(1).max(10).optional().describe("Entries per code (default 5)") },
 }, async ({ code, limit }) => {
   try {
@@ -69,9 +69,9 @@ server.registerTool("list_counterfeits", {
     catch { f = await localFeed.get(); }
     const brands = f.brands.filter((b) => !code || b.code.toLowerCase() === code.toLowerCase());
     if (!brands.length) return { isError: true, content: [{ type: "text", text: `No registered brand code ${code}. Known: ${f.brands.map((b) => b.code).join(", ")}` }] };
-    const lines = [`Generated ${f.generatedAt}: ${f.totals.impostorIssuers} look-alike issuers reach ${f.totals.accountsReached} accounts.`];
+    const lines = [`Generated ${f.generatedAt}: ${f.totals.impostorIssuers} look-alike issuers hold ${f.totals.accountsReached} trustlines (one account can hold several).`];
     for (const b of brands) {
-      lines.push("", `${b.code}: ${b.impostors} look-alike issuers, ${b.accountsReached} accounts (official: ${b.official.name}, ${b.official.issuer})`);
+      lines.push("", `${b.code}: ${b.impostors} look-alike issuers, ${b.accountsReached} trustlines (official: ${b.official.name}, ${b.official.issuer})`);
       for (const x of b.top.slice(0, limit ?? 5)) lines.push(`- ${x.issuer}: ${x.holders} holders, ${x.claimableBalances} pending airdrops${x.directory ? `, directory: ${x.directory.status}${x.directory.name ? ` (${x.directory.name})` : ""}` : ""}`);
     }
     lines.push("", f.note);
