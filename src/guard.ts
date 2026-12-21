@@ -43,6 +43,8 @@ function assetsOf(op: Operation): Asset[] {
     case "changeTrust": {
       // A trustline to a liquidity pool share holds BOTH pool assets, so scout both of them.
       const line = o.line;
+      // limit 0 REMOVES the trustline: getting rid of a bad asset is safe, so it is not scouted.
+      if (Number(o.limit) === 0) break;
       if (line instanceof LiquidityPoolAsset) out.push(line.assetA, line.assetB); else out.push(line);
       break;
     }

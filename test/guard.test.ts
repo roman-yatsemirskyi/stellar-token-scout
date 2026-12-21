@@ -34,6 +34,12 @@ describe("pre-sign guard", () => {
     expect(r.assets.map((a) => a.asset.issuer)).toEqual([FAKE]);
   });
 
+  it("removing a trustline to a counterfeit (limit 0) is allowed: dropping a bad asset is safe", async () => {
+    const r = await guardTransaction(build(Operation.changeTrust({ asset: new Asset("USDC", FAKE), limit: "0" })), { scout });
+    expect(r.decision).toBe("allow");
+    expect(r.assets).toEqual([]);
+  });
+
   it("allows a payment in a legitimate asset, and says recipients and amounts are not judged", async () => {
     const r = await guardTransaction(build(Operation.payment({ destination: attacker, asset: new Asset("USDC", REAL), amount: "5" })), { scout });
     expect(r.decision).toBe("allow");

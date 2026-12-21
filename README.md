@@ -55,7 +55,7 @@ Want the web UI instead? `npm run serve` and open <http://localhost:8787> (works
 
 **Real (verified against live networks):** all Horizon reads (mainnet), the Stellar Expert directory lookup, `stellar.toml` fetching, the exit simulation, the scoring, the standard x402 flow settled on Stellar **testnet** through Soroban, the legacy memo-payment flow, the MCP server driven by a real Claude Code session, the Ed25519 attestations and their verification against the Soroban registry, and the counterfeit feed (live Horizon and directory data).
 
-**Mocked only in the offline unit tests:** Horizon responses and `stellar.toml` (`npm test`, 190 tests, deterministic; the MCP test starts the real server over stdio). The live suite (`npm run test:live`, 5 tests) hits real mainnet.
+**Mocked only in the offline unit tests:** Horizon responses and `stellar.toml` (`npm test`, 191 tests, deterministic; the MCP test starts the real server over stdio). The live suite (`npm run test:live`, 5 tests) hits real mainnet.
 
 **Not built / honest gaps:**
 - The Soroban attestation registry is deployed on **testnet only** (see below), not on mainnet. The live demo records every paid report there; the contract does not judge who is a trustworthy attester, so a verifier must check that the stored `attester` is the published key (see "Trust model").
@@ -119,7 +119,7 @@ npm run check -- USDC GDXCM4ASYQJMNLEXO7NO2BLGXB2FQBHH6AXBQEDIWCGPPAKCZVYEUSDC -
 # exit codes: 0 legit, 1 caution, 3 high-risk/scam, 2 usage error (with a specific message)
 
 # 2. Tests
-npm test            # 190 offline tests (mocked Horizon, in-process HTTP server)
+npm test            # 191 offline tests (mocked Horizon, in-process HTTP server)
 npm run test:live   # 5 tests against real mainnet assets
 npm run typecheck   # tsc --noEmit
 (cd contracts/attestation-registry && cargo test)   # 7 Soroban contract tests
@@ -152,7 +152,7 @@ Most Stellar wallet thefts are not fake tokens alone: a phishing "airdrop claim"
 | Signature threshold change, signer removed | `warn` |
 | Any other Soroban call, liquidity-pool deposit or withdrawal, sponsorship, trustline-flag or other operation the guard does not analyse | `review`, never `allow` |
 | An asset that could not be checked, or more than 20 assets (the rest are unverified) | `review` |
-| Only payments, path payments, offers, trustlines and claimable balances in assets rated likely legit | `allow` |
+| Only payments, path payments, offers, trustlines and claimable balances in assets rated likely legit, or removing a trustline (limit 0) | `allow` |
 
 Every non-native asset is scouted (trustlines, including both assets of a liquidity-pool trustline, payments, path payments and their hops, offers, claimable balances), five at a time. The guard judges assets and operations, not recipients or amounts: an `allow` says so, and a plain XLM payment to any address is `allow`.
 
