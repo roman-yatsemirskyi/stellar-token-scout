@@ -46,7 +46,7 @@ Want the web UI instead? `npm run serve` and open <http://localhost:8787> (works
 | Repository | <https://github.com/roman-yatsemirskyi/stellar-token-scout> (public, MIT) |
 | **Claude Code as the agent** (MCP): refused a drainer transaction, then paid over x402, 2026-12-20 22:22 UTC | settlement [`b4562148...b5692`](https://stellar.expert/explorer/testnet/tx/b4562148eefdfac39bf8923a65a2e21ccdd41588470bbfb8a79d6284272b5692), Soroban record 5 s later [`de0c0189...e4f4`](https://stellar.expert/explorer/testnet/tx/de0c018927220d91e878d65f5e8dc360c3f8c2ee49e8b552f0751bbf36cef4e4); transcript in [`docs/samples/claude-code-agent-run.md`](docs/samples/claude-code-agent-run.md) |
 | **Paid report you can verify yourself**, 2026-12-20 22:56 UTC | settlement [`48ab231c...2750c`](https://stellar.expert/explorer/testnet/tx/48ab231c2b70ed8a2d5506f6a555036713e5634b9b8ce9e26f824c0c5502750c); the full response is [`docs/samples/paid-report-edescript.json`](docs/samples/paid-report-edescript.json): or press "Load a real paid report" on [/verify](https://stellar-token-scout.onrender.com/verify): it shows VALID with the on-chain record; change one number and it shows INVALID |
-| Demo video | _link added with the submission_ |
+| Demo video | [youtu.be/0LsbXdOr_u4](https://youtu.be/0LsbXdOr_u4) (2:27) |
 | Earlier proofs | See "On-chain proof" below (first payment 2026-12-14, legacy route, contract deploy) |
 | Live demo | <https://stellar-token-scout.onrender.com> (free instance; the first request after idling can take about a minute) |
 | Soroban contract (testnet) | [`CDHNLV4WRUORJHLNJITFYX5KJY6H5EURJVCKQQ73OCJKK6GQIMZRVDON`](https://stellar.expert/explorer/testnet/contract/CDHNLV4WRUORJHLNJITFYX5KJY6H5EURJVCKQQ73OCJKK6GQIMZRVDON) (see below) |
